@@ -2,18 +2,18 @@
 
 ## Project Overview
 - **Name:** Luffy 3D — Grand Line Brawler
-- **Canonical source:** `luffy-app/` (Vite + TypeScript + Three.js single-page game)
+- **Canonical source:** `` (Vite + TypeScript + Three.js single-page game)
 - **Hosting:** Freebuff Sites static deployment; `freebuff-sites-build/` holds the generated worker and assets
 - **Production:** https://luffy-3d.freebuff.site
 - **Preview:** https://luffy-3d-uly7fd-preview.freebuff.site
 
 ## Repository Layout
-- `luffy-app/src/` — game source (Game, entities, systems, UI, voyage, test hooks)
-- `luffy-app/scripts/` — `smoke.mjs`, `play.mjs` (21 scenarios), `perf-bench.mjs`
-- `.github/workflows/ci.yml` — CI at repo root: Node 22, working-directory `luffy-app`, typecheck + build + smoke
-- `luffy-app/README.md` — commands, quality setting, publishing steps
-- `luffy-app/CHANGELOG-NEXT.md` — v2/v3 history + v4 audit fixes
-- `dist/`, `freebuff-sites-build/` — generated output only; rebuild from `luffy-app/`
+- `src/` — game source (Game, entities, systems, UI, voyage, test hooks)
+- `scripts/` — `smoke.mjs`, `play.mjs` (21 scenarios), `perf-bench.mjs`
+- `.github/workflows/ci.yml` — CI at repo root: Node 22, working-directory root, typecheck + build + smoke
+- `README.md` — commands, quality setting, publishing steps
+- `CHANGELOG-NEXT.md` — v2/v3 history + v4 audit fixes
+- `dist/`, `freebuff-sites-build/` — generated output only; rebuild from root
 
 ## Current Features
 - Six 100×100 islands, 8 camps each, dormant boss gates, water hazard, voyage sequence
@@ -39,7 +39,6 @@
 
 ## Commands
 ```bash
-cd luffy-app
 npm run typecheck
 npm run build
 npm run test:smoke
@@ -79,7 +78,7 @@ npm run test:perf
   - `ArenaBuilder.ts`: lighting reset on remount, `dispose()` complete, gate rotation is cosmetic-only (collision axis-aligned) — no change needed.
   - `testHooks.ts` `setLevel()`: O(max 10) loop, trivial — no change needed.
   - `perf-bench.mjs`: `--use-angle=d3d11` made Windows-only (`os.platform() === 'win32'`), safe on Linux/macOS.
-  - `freebuff-sites-build/`: sync is a documented manual 3-step publish process (`luffy-app/README.md:60-68`), no code change needed.
+  - `freebuff-sites-build/`: sync is a documented manual 3-step publish process (`README.md:60-68`), no code change needed.
   - Verified: `npm run typecheck` PASS, `npm run build` PASS, `npm run test:smoke` PASS (0 console errors), `npm run test:play -- --only=14` PASS.
 
 ## Phase 0 — Deep Audit Status Inventory (2026-12-22, read-only verification of all IDs)
@@ -121,7 +120,7 @@ Every ID H1–H7, M1–M11, L1–L7, and DEAD-CODE/DEDUP was inspected directly 
 - **DEAD-CODE computeObjective dedup** (`src/Game.ts`): `computeObjective()` was called twice per frame (once inside `buildMinimap()`, once in `render()` with identical args). Now computed once in `render()` and passed to `buildMinimap(objective)`; reused for minimap data and edge-arrow angle.
 - **Verification after Phase 1**: `npm run typecheck` PASS; `npm run build` PASS; `npm run test:smoke` PASS (0 console errors); `npm run test:play -- --only=3/7/14` PASS (group alert/leash return, gears, water rescue).
 
-**Deferred (low risk / cosmetic / manual):** H7 freebuff-sites-build sync (manual 3-step publish per `luffy-app/README.md`), L6 ArenaBuilder lights-to-group (cosmetic, collision is axis-aligned).
+**Deferred (low risk / cosmetic / manual):** H7 freebuff-sites-build sync (manual 3-step publish per `README.md`), L6 ArenaBuilder lights-to-group (cosmetic, collision is axis-aligned).
 
 ## FATİH Project / Vestel SmartBoard Support (2026-12-22)
 
@@ -143,8 +142,8 @@ First-class support for Turkish public school interactive whiteboards (65"–86"
   - `visibilitychange` listener pauses/resumes `GameLoop` when the tab/window is hidden (saves CPU on long classroom sessions).
   - `applyRendererResolution()` caps DPR at 1.5 on 4K UHD screens (`screen.width >= 2160 || screen.height >= 1440`) to protect integrated Core i3 fill-rate.
 - **`src/voyage/OceanSurface.ts`** — Vertex grid reduced from 56×56 to 28×28 on low quality; `computeVertexNormals()` skipped on low quality.
-- **`luffy-app/index.html`** — Viewport meta: `user-scalable=no`, `maximum-scale=1.0`, `viewport-fit=cover`; `theme-color`; `mobile-web-app-capable` / `apple-mobile-web-app-capable`; `lang="tr"`. `index.html` lang changed `en` → `tr`.
-- **`freebuff-sites-build/assets/`** — Rebuilt and synced from `luffy-app/dist/` (new JS/CSS asset hashes).
+- **`index.html`** — Viewport meta: `user-scalable=no`, `maximum-scale=1.0`, `viewport-fit=cover`; `theme-color`; `mobile-web-app-capable` / `apple-mobile-web-app-capable`; `lang="tr"`. `index.html` lang changed `en` → `tr`.
+- **`freebuff-sites-build/assets/`** — Rebuilt and synced from `dist/` (new JS/CSS asset hashes).
 
 ### Verification
 - `npm run typecheck` — PASS

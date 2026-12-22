@@ -1,15 +1,8 @@
 node_modules/
 dist/
+.vite/
 *.local
-.luffy-cache/
+test-artifacts/
 
-# luffy-app subproject
-luffy-app/node_modules/
-luffy-app/dist/
-luffy-app/test-artifacts/
-luffy-app/.vite/
-
-# Generated hosting assets (do not hand-edit; rebuild from luffy-app/)
+# Generated hosting assets (do not hand-edit; rebuild from src/)
 freebuff-sites-build/
-archive/
-/freebuff-sites-build/

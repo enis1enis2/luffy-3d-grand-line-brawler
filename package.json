@@ -5,8 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:smoke": "node scripts/smoke.mjs",
+    "test:play": "node scripts/play.mjs",
+    "test:perf": "node scripts/perf-bench.mjs"
   },
   "dependencies": {
     "three": "^0.175.0"
