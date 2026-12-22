@@ -250,6 +250,9 @@ export class HUD {
   private readonly cdHaki: HTMLElement;
   private readonly islandBtns = new Map<IslandId, HTMLButtonElement>();
   private readonly routeNodes: HTMLElement[] = [];
+  private readonly routeClearedEls: HTMLElement[] = [];
+  private readonly routeTargetEl: HTMLElement;
+  private readonly routeShipEl: HTMLElement;
   private readonly reduceBtns: HTMLButtonElement[] = [];
   private readonly qualityBtns: HTMLButtonElement[] = [];
   private readonly diffNormalBtn: HTMLElement;
@@ -443,6 +446,8 @@ export class HUD {
     this.toastEl = this.root.querySelector('[data-toast]')!;
     this.hintEl = this.root.querySelector('[data-hint]')!;
     this.bestEl = this.root.querySelector('[data-best]')!;
+    this.routeTargetEl = this.root.querySelector('[data-route-target]')!;
+    this.routeShipEl = this.root.querySelector('[data-route-ship]')!;
     this.minimapCanvas = this.root.querySelector('[data-minimap]') as HTMLCanvasElement;
     this.minimapCtx = this.minimapCanvas.getContext('2d');
     this.waterPrompt = this.root.querySelector('[data-water-prompt]')!;
@@ -505,6 +510,9 @@ export class HUD {
       routeMap.appendChild(btn);
       this.islandBtns.set(id, btn);
       this.routeNodes.push(btn);
+      const clearedEl = btn.querySelector('.route-cleared') as HTMLElement;
+      clearedEl.textContent = '';
+      this.routeClearedEls.push(clearedEl);
     }
 
     this.root.querySelector('[data-pause-btn]')!.addEventListener('click', () => cb.onResume());
@@ -570,36 +578,21 @@ export class HUD {
     }
 
     const nextId = this.nextRouteIsland(s.clearedIslands);
-    const target = this.root.querySelector('[data-route-target]')!;
-    target.textContent = nextId
+    this.routeTargetEl.textContent = nextId
       ? `NEXT LOG POSE: ISLAND ${nextId} — ${ISLAND_LORE[nextId].mapName.toUpperCase()}`
       : 'LOG POSE STILL — THE GRAND LINE IS COMPLETE';
-    for (const node of this.routeNodes) {
+    for (let i = 0; i < this.routeNodes.length; i++) {
+      const node = this.routeNodes[i];
       const id = Number(node.dataset.routeNode) as IslandId;
       const cleared = s.clearedIslands.includes(id);
       node.classList.toggle('cleared', cleared);
       node.classList.toggle('next', id === nextId);
-      const btn = this.islandBtns.get(id)!;
-      btn.textContent = '';
-      btn.append(
-        Object.assign(document.createElement('span'), { className: 'route-index', textContent: String(id) }),
-        Object.assign(document.createElement('span'), { className: 'route-name', textContent: ISLAND_LABELS[id] }),
-        Object.assign(document.createElement('span'), {
-          className: 'route-boss',
-          textContent: ISLAND_LORE[id].epithet,
-        }),
-        Object.assign(document.createElement('span'), {
-          className: 'route-bounty',
-          textContent: `REC. ${formatBounty(ISLAND_LORE[id].recommendedBounty)}`,
-        }),
-        Object.assign(document.createElement('span'), {
-          className: 'route-cleared',
-          textContent: cleared ? 'CLEARED ✓' : '',
-        }),
-      );
+      const clearedText = cleared ? 'CLEARED ✓' : '';
+      if (this.routeClearedEls[i].textContent !== clearedText) {
+        this.routeClearedEls[i].textContent = clearedText;
+      }
     }
-    const ship = this.root.querySelector('[data-route-ship]') as HTMLElement;
-    ship.style.left = nextId ? `${8 + ((nextId - 1) / 5) * 84}%` : '96%';
+    this.routeShipEl.style.left = nextId ? `${8 + ((nextId - 1) / 5) * 84}%` : '96%';
     this.bestEl.textContent = String(s.bestScore);
 
     for (const b of this.reduceBtns) {
@@ -1002,7 +995,7 @@ export class HUD {
     ctx.moveTo(size / 2, pad);
     ctx.lineTo(size / 2, size - pad);
     ctx.moveTo(pad, size / 2);
-    ctx.lineTo(size / 2, size - pad);
+    ctx.lineTo(size - pad, size / 2);
     ctx.stroke();
 
     const dx = toX(m.dock.x);

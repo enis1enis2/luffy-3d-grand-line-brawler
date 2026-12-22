@@ -55,3 +55,27 @@ npm run test:perf
 - Full 21-scenario play test — PASS: 21/21, 0 failed, 0 console errors, 51 screenshots (run before the HUD CSS sync fix)
 - HUD CSS sync fix (gameplay HUD classes now match `HUD.ts`): typecheck PASS, build PASS, smoke PASS, Scenario 19 viewport sweep PASS at 1280x720, 390x844, 844x390 with no overlaps/out-of-view HUD or touch elements
 - Scenario 21 Auto downgrade: High → Low under 8x CPU throttling, shadows off, resolution 0.75x
+
+## Deep Audit Fixes (2026-12-22)
+- **Batch 1 (Collision, Water, Player): COMPLETE + VERIFIED**
+  - `Collision.ts`: `resolveEntityObstacles` now runs 2 passes, checks `velocityY <= 0.1` before walkable step-up (no jump velocity zeroing), and checks `pos.y + entityHeight > ob.y + 0.05` for elevated obstacles.
+  - `Player.ts` & `Game.ts`: `player.update(..., sinking)` skips ground clamping/dashes/attacks while `waterActive` is true so water sinking works smoothly; Gear 4 applies `tarnishedTimer` on stamina expiry as well as timer expiry; `attackGear` snapshot keeps Giant Smash consistent and preserves the 4s shrunken-legs penalty if Gear 3 expires mid-swing; `Player.reset()` resets `dashTimer`, `dashCooldown`, `facingYaw`, `bounceCount`, `gear5BounceCount`, `visual.position.y`, and `attackGear`. Removed dead `jumpHoldTimer`.
+  - Verified: `npm run typecheck` PASS, `npm run build` PASS, `npm run test:smoke` PASS (0 console errors), `npm run test:play -- --only=3/7/14` PASS (group alert/leash return, gears, water rescue).
+- **Batch 2 (Game state hygiene + wiring): COMPLETE + VERIFIED**
+  - `Game.ts`: `debugMode` field reused in 3 places; `drainInputQueues()` called in TITLE/PAUSED/DEFEAT/VICTORY branches and hit-stop; `combat.reset()` + `drainInputQueues()` in `loadIsland` and `startVoyage`; `returnToTitle()` full cleanup (finalReturnTimer, clearEnemies/Transients, combat/haki/player reset, releaseGate, toast reset, touchQueue); `triggerRocket()` max 18-unit range + forward cone (dot >= 0.2); `waterActive` + `activeObstacles` passed to `cameraRig.update`/`player.update`; `cameraRig.update` called during hit-stop.
+  - `CameraRig.ts`: obstacle/wall occlusion avoidance (ray-box slab casting); removed unused `rightVec`; `obstacles` param on `update()`.
+  - `Enemy.ts`: dormant boss hit immunity (`receiveHit` early-return when dormant); IDLE-only sneak bonus (+50%); RETURN->ALERTED on hit; RETURN steering targets home position; `respawn()` restores `dormant = this.isBoss` and `Object.assign(sm.config, initialSmConfig)`.
+  - All 5 bosses (`CaptainBrute`, `FishmanCaptain`, `MarineOfficer`, `StormCaptain`, `TidalEmperor`): `onRespawn()` resets phase/vulnerable/timers/bobTime/slamRadius/ring visibility/attackElement/pivot rotations/bodyMat emissive.
+  - `CombatSystem.ts`: `reset()` method clears `hitStopTimer`.
+  - `VoyageScene.ts`: `dispose()` now disposes `sunMesh` (leak fix).
+  - `HUD.ts`: route nodes cached (`routeClearedEls`, `routeTargetEl`, `routeShipEl`); no per-frame DOM rebuild; minimap crosshair fixed (`size - pad, size / 2`).
+  - `MoveCatalog.ts`: finisher input labels fixed to `V (G2/G3/G4/G5)`.
+  - `SaveStore.ts`: `importSave()` version check (>SAVE_VERSION rejected), `migrateProgress()` reconciliation of level/xpIntoLevel from xpTotal, `emptyAdventureLog()` default, removed unused `MAX_LEVEL` import.
+- **Batch 3 (remaining, not yet applied):**
+  - island spawn/obstacle overlaps (check island JSONs for enemies inside pillars/platforms)
+  - `AudioSystem.ts`: musicTimer / dispose setTimeouts
+  - `VoyageScene.ts`/`OceanSurface.ts`: clone disposal & per-frame Vector3 allocations
+  - `ArenaBuilder.ts`: lights/group, gate rotation, dead code
+  - `testHooks.ts`: `setLevel()` loop
+  - `perf-bench.mjs`: Windows flag
+  - `freebuff-sites-build/`: sync generated assets

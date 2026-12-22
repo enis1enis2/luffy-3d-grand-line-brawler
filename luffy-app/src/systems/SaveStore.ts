@@ -1,5 +1,5 @@
 import type { IslandId } from '../core/types';
-import { bountyForXp, MAX_LEVEL, migrateProgress, STARTING_BOUNTY, xpForLevel } from './Progression';
+import { bountyForXp, migrateProgress, STARTING_BOUNTY, xpForLevel } from './Progression';
 import { isQualitySetting, type QualitySetting } from './Quality';
 
 const BEST_SCORE_KEY = 'luffy_3d_best_ko';
@@ -319,21 +319,21 @@ export function importSave(text: string): SaveExport | null {
     const raw: unknown = JSON.parse(text);
     if (!raw || typeof raw !== 'object') return null;
     const value = raw as Partial<SaveExport>;
+    if (typeof value.version === 'number' && value.version > SAVE_VERSION) return null;
     if (!value.progress || !Array.isArray(value.clearedIslands)) return null;
     const progress = value.progress;
-    if (!Number.isFinite(progress.xpTotal) || !Number.isFinite(progress.powerLevel)) return null;
-    const powerLevel = Math.min(
-      MAX_LEVEL,
-      Math.max(1, Math.floor(positiveNumber(progress.powerLevel, 1))),
-    );
+    if (!Number.isFinite(progress.xpTotal)) return null;
+    // Reconcile level and into-level XP from total XP so imported saves survive reload.
+    const migrated = migrateProgress({ xpTotal: Math.floor(positiveNumber(progress.xpTotal)) });
+    const powerLevel = migrated.level;
     const xpNeed = xpForLevel(powerLevel);
 
     const data: SaveExport = {
       version: SAVE_VERSION,
       progress: {
         totalKos: Math.floor(positiveNumber(progress.totalKos)),
-        xpTotal: Math.floor(positiveNumber(progress.xpTotal)),
-        xpIntoLevel: Math.min(xpNeed, Math.floor(positiveNumber(progress.xpIntoLevel))),
+        xpTotal: migrated.xpTotal,
+        xpIntoLevel: migrated.xpIntoLevel,
         powerLevel,
         xpNeed,
         bounty: Math.max(
@@ -351,7 +351,7 @@ export function importSave(text: string): SaveExport | null {
         sfx: value.audio?.sfx !== false,
       },
       ordersSeen: value.ordersSeen === true,
-      log: loadAdventureLog(),
+      log: emptyAdventureLog(),
     };
     const importedLog = value.log;
     if (importedLog && typeof importedLog === 'object') {

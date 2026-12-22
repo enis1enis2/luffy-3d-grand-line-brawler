@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ObstacleDef } from './types';
 
 export class CameraRig {
   public readonly camera: THREE.PerspectiveCamera;
@@ -22,7 +23,6 @@ export class CameraRig {
   private reduceMotion = false;
 
   private readonly forwardVec = new THREE.Vector3();
-  private readonly rightVec = new THREE.Vector3();
   private readonly desiredPos = new THREE.Vector3();
   private readonly desiredLookAt = new THREE.Vector3();
 
@@ -95,6 +95,7 @@ export class CameraRig {
     lockTargetPos: THREE.Vector3 | null,
     arenaRadius: number,
     floorY: number,
+    obstacles: readonly ObstacleDef[] = [],
   ): void {
     // Softly align camera yaw behind Luffy toward the lock-on target
     if (lockTargetPos) {
@@ -147,6 +148,66 @@ export class CameraRig {
     // Floor avoidance
     this.desiredPos.y = Math.max(floorY + 1.1, this.desiredPos.y);
 
+    // Obstacle / wall occlusion avoidance (segment from player chest to desiredPos)
+    if (obstacles.length > 0) {
+      const ox = playerPos.x;
+      const oy = playerPos.y + 1.5;
+      const oz = playerPos.z;
+      const dx = this.desiredPos.x - ox;
+      const dy = this.desiredPos.y - oy;
+      const dz = this.desiredPos.z - oz;
+      let minT = 1.0;
+
+      for (const ob of obstacles) {
+        const halfW = ob.width * 0.5 + 0.25;
+        const halfD = ob.depth * 0.5 + 0.25;
+        const minX = ob.x - halfW;
+        const maxX = ob.x + halfW;
+        const minY = ob.y;
+        const maxY = ob.y + ob.height + 0.2;
+        const minZ = ob.z - halfD;
+        const maxZ = ob.z + halfD;
+
+        let t0 = 0;
+        let t1 = minT;
+        const axes: [number, number, number, number][] = [
+          [ox, dx, minX, maxX],
+          [oy, dy, minY, maxY],
+          [oz, dz, minZ, maxZ],
+        ];
+        let hit = true;
+        for (const [o, d, bMin, bMax] of axes) {
+          if (Math.abs(d) < 1e-6) {
+            if (o < bMin || o > bMax) {
+              hit = false;
+              break;
+            }
+          } else {
+            let s0 = (bMin - o) / d;
+            let s1 = (bMax - o) / d;
+            if (s0 > s1) {
+              const tmp = s0;
+              s0 = s1;
+              s1 = tmp;
+            }
+            t0 = Math.max(t0, s0);
+            t1 = Math.min(t1, s1);
+            if (t0 > t1) {
+              hit = false;
+              break;
+            }
+          }
+        }
+        if (hit && t0 > 0.05 && t0 < minT) {
+          minT = Math.max(0.2, t0 - 0.04);
+        }
+      }
+
+      if (minT < 1.0) {
+        this.desiredPos.set(ox + dx * minT, oy + dy * minT, oz + dz * minT);
+      }
+    }
+
     const smooth = 1 - Math.exp(-10 * dt);
     this.currentPos.lerp(this.desiredPos, smooth);
     this.currentLookAt.lerp(this.desiredLookAt, 1 - Math.exp(-12 * dt));
@@ -187,6 +248,5 @@ export class CameraRig {
     }
 
     this.camera.lookAt(this.currentLookAt);
-    void this.rightVec;
   }
 }

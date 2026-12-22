@@ -485,6 +485,7 @@ export class VoyageScene {
   public dispose(): void {
     this.ocean.dispose();
     this.ship.dispose();
+    disposeObject3D(this.sunMesh);
     disposeObject3D(this.islandGroup);
     disposeObject3D(this.luffy);
     disposeObject3D(this.splash);

@@ -140,9 +140,12 @@ export class MarineOfficer extends Enemy {
     this.phase = 1;
     this.vulnerable = false;
     this.vulnerableTimer = 0;
+    this.bobTime = 0;
     this.burstRadius = 0;
     this.burstRing.visible = false;
     this.weakPointRing.visible = false;
+    this.bodyMat.emissive.set('#000000');
+    this.bodyMat.emissiveIntensity = 0;
   }
 
   public override receiveHit(

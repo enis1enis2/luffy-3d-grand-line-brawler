@@ -166,6 +166,11 @@ export class TidalEmperor extends Enemy {
     this.gear5ShieldUp = false;
     this.dragonShieldMesh.visible = false;
     this.vulnerableTimer = 0;
+    this.slamRadius = 0;
+    this.slamRing.visible = false;
+    this.attackElement = 'water';
+    this.bodyMat.emissive.set('#000000');
+    this.bodyMat.emissiveIntensity = 0;
   }
 
   /** Phase 2 scales blunt low Gears. Gear 3 and up break through at full damage. */

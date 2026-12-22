@@ -105,11 +105,11 @@ export class Player {
   private airStretchTimer = 0;
   private landSquashTimer = 0;
   private trailTimer = 0;
-  private jumpHoldTimer = 0;
 
   // Unified attack state (Pistol, Gatling, Bazooka/Giant Smash)
   public activeAttack: AttackKind | null = null;
   public attackPhase: AttackPhase = 'IDLE';
+  private attackGear: GearLevel = 1;
   private attackTimer = 0;
   private attackCooldown = 0;
   public pistolCooldown = 0;
@@ -320,6 +320,7 @@ export class Player {
     }
     this.attackDir.copy(direction).normalize();
     this.activeAttack = 'pistol';
+    this.attackGear = this.gear;
     this.attackPhase = 'EXTEND';
     this.attackTimer = 0;
     this.attackLength = 0.6;
@@ -337,6 +338,7 @@ export class Player {
     this.stamina = Math.max(0, this.stamina - 16);
     this.attackDir.copy(direction).normalize();
     this.activeAttack = 'gatling';
+    this.attackGear = this.gear;
     this.attackPhase = 'HOLD';
     this.attackTimer = 0;
     this.gatlingTickTimer = 0;
@@ -354,6 +356,7 @@ export class Player {
     this.stamina = Math.max(0, this.stamina - 24);
     this.attackDir.copy(direction).normalize();
     this.activeAttack = 'bazooka';
+    this.attackGear = this.gear;
     this.attackPhase = 'CHARGE';
     this.attackTimer = 0;
     this.attackLength = 0.6;
@@ -640,11 +643,17 @@ export class Player {
     this.airStretchTimer = 0;
     this.landSquashTimer = 0;
     this.trailTimer = 0;
-    this.jumpHoldTimer = 0;
+    this.dashTimer = 0;
+    this.dashCooldown = 0;
+    this.facingYaw = Math.PI;
+    this.bounceCount = 0;
+    this.gear5BounceCount = 0;
     this.visual.scale.setScalar(1);
-    this.visual.rotation.set(0, this.visual.rotation.y, 0);
+    this.visual.position.set(0, 0, 0);
+    this.visual.rotation.set(0, this.facingYaw, 0);
     this.activeAttack = null;
     this.attackPhase = 'IDLE';
+    this.attackGear = 1;
     this.attackCooldown = 0;
     this.pistolCooldown = 0;
     this.gatlingCooldown = 0;
@@ -715,8 +724,8 @@ export class Player {
                 ? 1.3
                 : 1.35
             : 1.0;
-    const gearBreak = this.gear >= 3;
-    const isGear5 = this.gear === 5;
+    const gearBreak = this.attackGear >= 3;
+    const isGear5 = this.attackGear === 5;
 
     if (this.activeAttack === 'pistol' && (this.attackPhase === 'EXTEND' || this.attackPhase === 'HOLD')) {
       return {
@@ -762,7 +771,7 @@ export class Player {
     }
 
     if (this.activeAttack === 'bazooka' && (this.attackPhase === 'EXTEND' || this.attackPhase === 'HOLD')) {
-      const giantSmash = this.gear === 3;
+      const giantSmash = this.attackGear === 3;
       return {
         kind: 'bazooka',
         start: this.attackOrigin,
@@ -800,6 +809,7 @@ export class Player {
     arenaRadius: number,
     floorY: number,
     lockTargetPos: THREE.Vector3 | null,
+    sinking = false,
   ): void {
     this.idleClock += dt;
     if (this.gear3WeakTimer > 0) this.gear3WeakTimer = Math.max(0, this.gear3WeakTimer - dt);
@@ -810,7 +820,6 @@ export class Player {
     if (this.eatTimer > 0) this.eatTimer = Math.max(0, this.eatTimer - dt);
     if (this.airStretchTimer > 0) this.airStretchTimer = Math.max(0, this.airStretchTimer - dt);
     if (this.landSquashTimer > 0) this.landSquashTimer = Math.max(0, this.landSquashTimer - dt);
-    if (this.jumpHoldTimer > 0) this.jumpHoldTimer = Math.max(0, this.jumpHoldTimer - dt);
 
     // Gear stamina drain / timers
     if (this.gear === 2) {
@@ -832,10 +841,9 @@ export class Player {
       this.gear4Timer = Math.max(0, this.gear4Timer - dt);
       this.stamina = Math.max(0, this.stamina - 6.5 * dt);
       if (this.gear4Timer <= 0 || this.stamina <= 0.1) {
-        const expired = this.gear4Timer <= 0;
         this.gear = 1;
         this.gear4Timer = 0;
-        if (expired) this.tarnishedTimer = TARNISHED_DURATION;
+        this.tarnishedTimer = TARNISHED_DURATION;
         this.callbacks.onGearChange?.(1, this.gear4Stance);
       }
     } else if (this.gear === 5) {
@@ -972,10 +980,22 @@ export class Player {
               : 11.4;
       this.grounded = false;
       this.airStretchTimer = 0.2;
-      this.jumpHoldTimer = 0.2;
       this.callbacks.onJump?.(this.position);
     }
     this.velocity.y -= 28 * dt;
+
+    if (sinking) {
+      this.dashTimer = 0;
+      this.rocketTimer = 0;
+      if (this.attackPhase !== 'IDLE') {
+        this.activeAttack = null;
+        this.attackPhase = 'IDLE';
+        this.hideAttackVisuals();
+      }
+      this.root.position.copy(this.position);
+      this.visual.rotation.y = this.facingYaw;
+      return;
+    }
 
     const wasGrounded = this.grounded;
     const prevX = this.position.x;
@@ -984,7 +1004,14 @@ export class Player {
     const stepZ = this.velocity.z * dt;
     this.position.addScaledVector(this.velocity, dt);
 
-    const groundY = resolveEntityObstacles(this.position, this.radius, obstacles, floorY);
+    const groundY = resolveEntityObstacles(
+      this.position,
+      this.radius,
+      obstacles,
+      floorY,
+      this.velocity.y,
+      this.height,
+    );
     clampToArena(this.position, this.radius, arenaRadius);
 
     // DECISION: Gear 4 Bounce ricochet — hitting a wall, pillar, or arena edge while dashing or attacking reflects velocity once per second with a small boost.
@@ -1319,7 +1346,7 @@ export class Player {
   }
 
   private updateBazooka(): void {
-    const isGiantSmash = this.gear === 3;
+    const isGiantSmash = this.attackGear === 3;
     // Giant Smash has a 0.7 s windup; normal Bazooka is 0.34 s.
     const chargeDur = isGiantSmash ? 0.7 : 0.34;
     const extendDur = isGiantSmash ? 0.11 : 0.085;
@@ -1415,7 +1442,7 @@ export class Player {
 
   private finishAttack(cooldown: number): void {
     const kind = this.activeAttack;
-    const usedGiantSmash = this.gear === 3 && kind === 'bazooka';
+    const usedGiantSmash = this.attackGear === 3 && kind === 'bazooka';
     // Gear 2 attack rate x1.4 -> cooldown multiplier 1 / 1.4
     const speedCdMult = this.gear === 2 ? 0.714 : 1.0;
 

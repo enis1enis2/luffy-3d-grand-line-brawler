@@ -10,37 +10,41 @@ export function resolveEntityObstacles(
   radius: number,
   obstacles: ObstacleDef[],
   floorY: number,
+  velocityY = 0,
+  entityHeight = 1.9,
 ): number {
   let groundY = floorY;
 
-  for (const ob of obstacles) {
-    const halfW = ob.width * 0.5;
-    const halfD = ob.depth * 0.5;
-    const topY = ob.y + ob.height;
+  for (let pass = 0; pass < 2; pass++) {
+    for (const ob of obstacles) {
+      const halfW = ob.width * 0.5;
+      const halfD = ob.depth * 0.5;
+      const topY = ob.y + ob.height;
 
-    const closestX = THREE.MathUtils.clamp(pos.x, ob.x - halfW, ob.x + halfW);
-    const closestZ = THREE.MathUtils.clamp(pos.z, ob.z - halfD, ob.z + halfD);
-    const dx = pos.x - closestX;
-    const dz = pos.z - closestZ;
-    const distSq = dx * dx + dz * dz;
+      const closestX = THREE.MathUtils.clamp(pos.x, ob.x - halfW, ob.x + halfW);
+      const closestZ = THREE.MathUtils.clamp(pos.z, ob.z - halfD, ob.z + halfD);
+      const dx = pos.x - closestX;
+      const dz = pos.z - closestZ;
+      const distSq = dx * dx + dz * dz;
 
-    if (distSq < radius * radius) {
-      if (ob.walkable && pos.y >= topY - 0.35) {
-        groundY = Math.max(groundY, topY);
-      } else if (pos.y < topY - 0.05) {
-        const dist = Math.sqrt(distSq);
-        if (dist > 0.0001) {
-          const push = radius - dist;
-          pos.x += (dx / dist) * push;
-          pos.z += (dz / dist) * push;
-        } else {
-          // Inside box center fallback: push along smallest axis
-          const penX = halfW + radius - Math.abs(pos.x - ob.x);
-          const penZ = halfD + radius - Math.abs(pos.z - ob.z);
-          if (penX < penZ) {
-            pos.x += pos.x >= ob.x ? penX : -penX;
+      if (distSq < radius * radius) {
+        if (ob.walkable && pos.y >= topY - 0.35 && velocityY <= 0.1) {
+          groundY = Math.max(groundY, topY);
+        } else if (pos.y < topY - 0.05 && pos.y + entityHeight > ob.y + 0.05) {
+          const dist = Math.sqrt(distSq);
+          if (dist > 0.0001) {
+            const push = radius - dist;
+            pos.x += (dx / dist) * push;
+            pos.z += (dz / dist) * push;
           } else {
-            pos.z += pos.z >= ob.z ? penZ : -penZ;
+            // Inside box center fallback: push along smallest axis
+            const penX = halfW + radius - Math.abs(pos.x - ob.x);
+            const penZ = halfD + radius - Math.abs(pos.z - ob.z);
+            if (penX < penZ) {
+              pos.x += pos.x >= ob.x ? penX : -penX;
+            } else {
+              pos.z += pos.z >= ob.z ? penZ : -penZ;
+            }
           }
         }
       }

@@ -185,6 +185,7 @@ export class Game {
   private readonly loop: GameLoop;
   private readonly voyage: VoyageDirector;
   private readonly debugOverlay: DebugOverlay;
+  private readonly debugMode = new URLSearchParams(window.location.search).get('debug') === '1';
 
   private arena: ArenaBuildResult | null = null;
   private activeObstacles: ObstacleDef[] = [];
@@ -437,17 +438,14 @@ export class Game {
 
     this.voyage = new VoyageDirector(container);
     this.debugOverlay = new DebugOverlay(container);
-    if (new URLSearchParams(window.location.search).get('debug') === '1') {
+    if (this.debugMode) {
       this.debugOverlay.enable();
     }
 
     this.spawnEncounters();
     this.lastSafeGround.copy(this.player.position);
     // First-run onboarding: Captain's Orders opens over the title screen once.
-    if (
-      !this.ordersSeen &&
-      new URLSearchParams(window.location.search).get('debug') !== '1'
-    ) {
+    if (!this.ordersSeen && !this.debugMode) {
       this.ordersSeen = true;
       saveOrdersSeen(true);
       this.panel = 'orders';
@@ -748,7 +746,7 @@ export class Game {
   // ------------------------------------------------------------ island flow
 
   private isTestMode(): boolean {
-    return new URLSearchParams(window.location.search).get('debug') === '1';
+    return this.debugMode;
   }
 
   private handleStartIsland(island: IslandId): void {
@@ -827,6 +825,8 @@ export class Game {
     this.voyageTargetIsland = targetIsland;
     this.screen = 'VOYAGE';
     this.hud.setVoyageMode();
+    this.combat.reset();
+    this.drainInputQueues();
     document.exitPointerLock?.();
     this.waterActive = false;
     this.voyage.start({
@@ -870,6 +870,12 @@ export class Game {
     }
   }
 
+  private drainInputQueues(): void {
+    this.input.consumeLeftClick();
+    this.input.consumeRightClick();
+    this.touchQueue = emptyTouchQueue();
+  }
+
   private returnToTitle(): void {
     if (this.voyage.active) {
       this.voyage.hide();
@@ -877,6 +883,20 @@ export class Game {
       this.voyageTargetIsland = null;
       this.audio.setVoyageAmbience(false);
     }
+    if (this.finalReturnTimer !== null) {
+      window.clearTimeout(this.finalReturnTimer);
+      this.finalReturnTimer = null;
+    }
+    this.clearEnemies();
+    this.clearTransients();
+    this.combat.reset();
+    this.haki.reset();
+    this.player.reset(this.level.playerSpawn);
+    this.releaseGate();
+    this.toastMessage = null;
+    this.toastTimer = 0;
+    this.toastHold = 0;
+    this.touchQueue = emptyTouchQueue();
     this.screen = 'TITLE';
     this.waterActive = false;
     this.rematchRush = false;
@@ -931,6 +951,9 @@ export class Game {
     }
     this.clearEnemies();
     this.clearTransients();
+    this.combat.reset();
+    this.haki.reset();
+    this.drainInputQueues();
 
     this.arena = buildArena(this.scene, this.level);
     this.activeObstacles = this.level.obstacles;
@@ -1462,15 +1485,21 @@ export class Game {
       return;
     }
 
+    // Only grapple pillars in front of Luffy and within reach; otherwise fire forward.
+    const maxRocketRangeSq = 18 * 18;
     let bestPos: THREE.Vector3 | null = null;
     let bestDist = Infinity;
     for (const ob of this.level.obstacles) {
       if (ob.kind !== 'pillar') continue;
-      const p = new THREE.Vector3(ob.x, ob.y + ob.height + 0.3, ob.z);
-      const d = p.distanceToSquared(this.player.position);
-      if (d < bestDist) {
-        bestDist = d;
-        bestPos = p;
+      const dx = ob.x - this.player.position.x;
+      const dz = ob.z - this.player.position.z;
+      const distSq = dx * dx + dz * dz;
+      if (distSq > maxRocketRangeSq || distSq < 0.01) continue;
+      const dist = Math.sqrt(distSq);
+      if ((dx * this.tmpForward.x + dz * this.tmpForward.z) / dist < 0.2) continue;
+      if (distSq < bestDist) {
+        bestDist = distSq;
+        bestPos = new THREE.Vector3(ob.x, ob.y + ob.height + 0.3, ob.z);
       }
     }
     if (bestPos) {
@@ -1709,20 +1738,30 @@ export class Game {
     }
 
     if (this.screen === 'TITLE') {
+      this.drainInputQueues();
       // Gentle scenic orbit camera on the title screen
       this.cameraRig.yaw += dt * 0.16;
-      this.cameraRig.update(dt, this.player.position, null, this.level.arenaRadius, this.level.floorY);
+      this.cameraRig.update(
+        dt,
+        this.player.position,
+        null,
+        this.level.arenaRadius,
+        this.level.floorY,
+        this.activeObstacles,
+      );
       this.arena?.updateShadow(this.player.position);
       this.input.endFixedStep();
       return;
     }
 
     if (this.screen === 'PAUSED') {
+      this.drainInputQueues();
       this.input.endFixedStep();
       return;
     }
 
     if (this.screen === 'DEFEAT' || this.screen === 'VICTORY') {
+      this.drainInputQueues();
       this.input.endFixedStep();
       return;
     }
@@ -1763,6 +1802,15 @@ export class Game {
 
     if (this.combat.tickHitStop(dt)) {
       this.particles.update(dt * 0.35);
+      this.cameraRig.update(
+        dt,
+        this.player.position,
+        this.lockedEnemy && this.lockedEnemy.alive ? this.lockedEnemy.position : null,
+        this.level.arenaRadius,
+        this.level.floorY,
+        this.activeObstacles,
+      );
+      this.drainInputQueues();
       this.input.endFixedStep();
       return;
     }
@@ -1879,6 +1927,7 @@ export class Game {
       this.level.arenaRadius,
       this.level.floorY,
       this.lockedEnemy && this.lockedEnemy.alive ? this.lockedEnemy.position : null,
+      this.waterActive,
     );
 
     // Water hazard: 3-second sinking timer with Rescue prompt.
@@ -2066,6 +2115,7 @@ export class Game {
       this.lockedEnemy && this.lockedEnemy.alive ? this.lockedEnemy.position : null,
       this.level.arenaRadius,
       this.level.floorY,
+      this.activeObstacles,
     );
     this.arena?.updateShadow(this.player.position);
 

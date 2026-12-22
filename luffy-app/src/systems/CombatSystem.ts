@@ -64,6 +64,10 @@ export class CombatSystem {
     this.events = events;
   }
 
+  public reset(): void {
+    this.hitStopTimer = 0;
+  }
+
   public tickHitStop(dt: number): boolean {
     if (this.hitStopTimer > 0) {
       this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);

@@ -58,6 +58,7 @@ export abstract class Enemy {
   public stretchTimer = 0;
 
   public readonly sm: EnemyStateMachine;
+  protected readonly initialSmConfig: StateMachineConfig;
   protected facingYaw = 0;
   protected hitFlash = 0;
   protected defeatTimer = 0;
@@ -94,6 +95,7 @@ export abstract class Enemy {
     this.root.position.copy(this.position);
     this.root.add(this.visual);
     this.sm = new EnemyStateMachine(smConfig);
+    this.initialSmConfig = { ...smConfig };
 
     // Telegraph ring on ground during WINDUP
     this.telegraphRing = new THREE.Mesh(
@@ -213,13 +215,12 @@ export abstract class Enemy {
     _attackerPos: THREE.Vector3,
     _breaksShield: boolean,
   ): HitResult {
-    if (!this.alive) {
+    if (!this.alive || this.dormant) {
       return { applied: false, blocked: false, shieldBroken: false, killed: false, damageDealt: 0 };
     }
 
-    // DECISION: sneak attack = +50% damage while IDLE/RETURN; any damage starts the alert beat.
-    // Sneak attack: hitting an IDLE enemy deals +50% and pulls it into combat.
-    const wasIdle = this.sm.state === 'IDLE' || this.sm.state === 'RETURN';
+    // DECISION: sneak attack = +50% damage while IDLE; hitting RETURN pulls enemy back to ALERTED.
+    const wasIdle = this.sm.state === 'IDLE';
     const finalAmount = wasIdle ? Math.round(amount * 1.5) : amount;
 
     this.hp = Math.max(0, this.hp - finalAmount);
@@ -240,13 +241,7 @@ export abstract class Enemy {
       return { applied: true, blocked: false, shieldBroken: false, killed: true, damageDealt: finalAmount, sneak: wasIdle };
     }
 
-    const wasDormant = this.dormant;
-    this.dormant = false;
-    // Damage only pulls an IDLE/dormant enemy into the alert beat.
-    // Enemies in RETURN keep going home (don't interrupt leash return).
-    // Enemies already in CHASE/ATTACK/WINDUP/RECOVER/STAGGER keep their state
-    // so fast attacks (e.g. Gatling) cannot perpetual-stunlock them.
-    if (wasDormant || this.sm.state === 'IDLE') {
+    if (this.sm.state === 'IDLE' || this.sm.state === 'RETURN') {
       this.sm.forceState('ALERTED');
       this.sm.stateTimer = 0;
     }
@@ -267,8 +262,12 @@ export abstract class Enemy {
     this.defeatTimer = 0;
     this.lastHitByAttackId = -1;
     this.stunTimer = 0;
+    this.roarTimer = 0;
+    this.phaseBurst = 0;
     this.stretchTimer = 0;
     this.leashOutTimer = 0;
+    this.dormant = this.isBoss;
+    Object.assign(this.sm.config, this.initialSmConfig);
     this.visual.rotation.set(0, this.facingYaw, 0);
     this.visual.scale.setScalar(1);
     this.root.visible = true;
@@ -501,7 +500,9 @@ export abstract class Enemy {
         const nx = prevX + Math.cos(a) * stepLen;
         const nz = prevZ + Math.sin(a) * stepLen;
         if (!isOnPlatform(nx, nz, obstacles)) continue;
-        const d = Math.hypot(playerPos.x - nx, playerPos.z - nz);
+        const targetX = this.sm.state === 'RETURN' ? this.homePosition.x : playerPos.x;
+        const targetZ = this.sm.state === 'RETURN' ? this.homePosition.z : playerPos.z;
+        const d = Math.hypot(targetX - nx, targetZ - nz);
         if (d < bestDist) {
           bestDist = d;
           bestX = nx;

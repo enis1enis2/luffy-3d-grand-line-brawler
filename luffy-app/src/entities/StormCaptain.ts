@@ -179,11 +179,16 @@ export class StormCaptain extends Enemy {
     this.phase = 1;
     this.vulnerable = false;
     this.vulnerableTimer = 0;
+    this.bobTime = 0;
+    this.lastState = 'IDLE';
+    this.attackCounter = 0;
     this.slamRadius = 0;
+    this.attackElement = 'blunt';
+    this.tridentPivot.rotation.x = 0;
     this.shockwaveRing.visible = false;
     this.weakPointRing.visible = false;
-    this.sm.config.recoverDuration = 1.25;
-    this.sm.config.windupDuration = 0.56;
+    this.bodyMat.emissive.set('#000000');
+    this.bodyMat.emissiveIntensity = 0;
   }
 
   public override receiveHit(
