@@ -81,3 +81,44 @@ npm run test:perf
   - `perf-bench.mjs`: `--use-angle=d3d11` made Windows-only (`os.platform() === 'win32'`), safe on Linux/macOS.
   - `freebuff-sites-build/`: sync is a documented manual 3-step publish process (`luffy-app/README.md:60-68`), no code change needed.
   - Verified: `npm run typecheck` PASS, `npm run build` PASS, `npm run test:smoke` PASS (0 console errors), `npm run test:play -- --only=14` PASS.
+
+## Phase 0 — Deep Audit Status Inventory (2026-12-22, read-only verification of all IDs)
+
+Every ID H1–H7, M1–M11, L1–L7, and DEAD-CODE/DEDUP was inspected directly in code on disk:
+
+| ID | Status | Evidence |
+|----|--------|----------|
+| H1 Water Hazard | APPLIED | Game.ts gates input on `!waterActive`; Player.ts sinking skips clamping/attacks |
+| H2 Gear 4 Lockout | APPLIED | Player.ts `tarnishedTimer` on timer + stamina expiry |
+| H3 Gear 3 Mid-Swing | APPLIED | Player.ts `attackGear` snapshot; `finishAttack` `gear3WeakTimer` |
+| H4 Platform Step-Up | APPLIED | Collision.ts `velocityY <= 0.1` before step-up |
+| H5 Elevated Obstacles | APPLIED | Collision.ts `pos.y + entityHeight > ob.y + 0.05` |
+| H6 Dormant Boss Bypass | APPLIED | Enemy.ts `receiveHit` early-return when dormant |
+| H7 Leak & Stale Build | PARTIAL | `sunMesh` dispose APPLIED; `freebuff-sites-build` sync = manual deploy |
+| M1 Camera Occlusion | APPLIED | CameraRig.ts ray-box slab casting |
+| M2 Input & Hit-Stop Leakage | APPLIED | `drainInputQueues()` in all non-PLAYING states + hit-stop |
+| M3 Player.reset() | APPLIED | dashTimer/dashCooldown/facingYaw/bounceCount/gear5BounceCount/visual.position.y |
+| M4 returnToTitle() | APPLIED | clearEnemies/Transients, combat.reset, player.reset, finalReturnTimer, touchQueue |
+| M5 Untargeted Grapple | APPLIED | `maxRocketRangeSq=18*18`, forward cone `dot>=0.2` |
+| M6 Single-Pass Collision | APPLIED | Collision.ts 2-pass loop |
+| M7 Repeated Sneak Attacks | APPLIED | `wasIdle` only true for IDLE state, not RETURN |
+| M8 Bad Retreat Steering | APPLIED | RETURN targets `homePosition` |
+| M9 Boss onRespawn | APPLIED | All 5 bosses restore state |
+| M10 Overlapping Spawns | APPLIED | island3.json grunt moved off pillar; island4 pillar-on-platform = intentional |
+| M11 Save Import & HUD Thrashing | APPLIED | SaveStore version/migrateProgress/emptyAdventureLog; HUD cached route nodes |
+| L1 Minimap Crosshair | APPLIED | HUD.ts `lineTo(size-pad, size/2)` |
+| L2 TouchControls | PARTIAL | `setVisible()` did not reset `moveX`/`moveY` — FIXED |
+| L3 MoveCatalog | APPLIED | Finisher labels `V (G2/G3/G4/G5)` |
+| L4 Audio Cleanup | APPLIED | `musicTimer` cleared; `setTimeout`s are one-shot |
+| L5 Voyage/Ocean Allocations | APPLIED | `deckOff`/`upAxis` cached; foam materials disposed |
+| L6 ArenaBuilder | PARTIAL | Lights on `scene` not `group` (cosmetic); `createPlankTexture` void-suppressed |
+| L7 Test Hooks & Bench | APPLIED | perf-bench Windows-only flag; `setLevel` normalized by `tryLevelUpFromXp` |
+| DEAD-CODE/DEDUP | PARTIAL | `computeObjective` double-call per frame — FIXED; `this.container` void-suppressed |
+
+## Phase 1 — Fixes Applied (2026-12-22)
+
+- **L2 TouchControls stick reset** (`src/ui/TouchControls.ts:133-137`): `setVisible(false)` now resets `moveX`/`moveY` to 0 and recenters the stick knob so a hidden stick can't leak drift input.
+- **DEAD-CODE computeObjective dedup** (`src/Game.ts`): `computeObjective()` was called twice per frame (once inside `buildMinimap()`, once in `render()` with identical args). Now computed once in `render()` and passed to `buildMinimap(objective)`; reused for minimap data and edge-arrow angle.
+- **Verification after Phase 1**: `npm run typecheck` PASS; `npm run build` PASS; `npm run test:smoke` PASS (0 console errors); `npm run test:play -- --only=3/7/14` PASS (group alert/leash return, gears, water rescue).
+
+**Deferred (low risk / cosmetic / manual):** H7 freebuff-sites-build sync (manual 3-step publish per `luffy-app/README.md`), L6 ArenaBuilder lights-to-group (cosmetic, collision is axis-aligned).

@@ -134,6 +134,11 @@ export class TouchControls {
     this.visible = show;
     this.root.classList.toggle('visible', show);
     this.root.parentElement?.classList.toggle('touch-active', show);
+    if (!show) {
+      this.moveX = 0;
+      this.moveY = 0;
+      this.stickKnob.style.transform = 'translate(-50%, -50%)';
+    }
   }
 
   public toggle(): void {

@@ -1511,7 +1511,7 @@ export class Game {
     }
   }
 
-  private buildMinimap(): MinimapData {
+  private buildMinimap(objective: { x: number; z: number; label: string } | null): MinimapData {
     const camps: MinimapCamp[] = (this.level.camps ?? []).map((c) => ({
       id: c.id,
       x: c.center.x,
@@ -1536,13 +1536,7 @@ export class Game {
       player: { x: this.player.position.x, z: this.player.position.z },
       camps,
       boss,
-      objective: computeObjective({
-        enemies: this.enemies,
-        level: this.level,
-        playerPosition: this.player.position,
-        boss: this.activeBoss,
-        bossFightStarted: this.bossFightStarted,
-      }),
+      objective,
     };
   }
 
@@ -2233,6 +2227,7 @@ export class Game {
       boss: this.activeBoss,
       bossFightStarted: this.bossFightStarted,
     });
+    const minimap = this.buildMinimap(objective);
     let edgeArrowAngle: number | null = null;
     if (objective) {
       const dx = objective.x - this.player.position.x;
@@ -2271,7 +2266,7 @@ export class Game {
         objectiveText,
         rushTimeRemaining: this.rushTimeRemaining,
         edgeArrowAngle,
-        minimap: this.buildMinimap(),
+        minimap,
         enemiesAlive: countAliveEnemies(this.enemies),
         enemiesTotal: this.enemies.length,
         locked: Boolean(this.lockedEnemy && this.lockedEnemy.alive),
