@@ -87,7 +87,19 @@ export class InputManager {
     this.element.removeEventListener('contextmenu', this.handleContextMenu);
   }
 
+  private isTypingTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    return (
+      target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.tagName === 'SELECT' ||
+      target.isContentEditable
+    );
+  }
+
   private handleKeyDown = (e: KeyboardEvent): void => {
+    // Let text fields receive normal typing and editing keys; keep Escape for closing panels.
+    if (this.isTypingTarget(e.target) && e.code !== 'Escape') return;
     if (
       e.code === 'Space' ||
       e.code === 'ArrowUp' ||

@@ -22,6 +22,8 @@ Run all commands from `luffy-app/`:
 | `npm run test:play -- --only=20` | Run only the dispose cleanup browser check |
 | `npm run test:perf` | Benchmark real GPU or phone-emulated performance and save `test-artifacts/perf-results.json` |
 
+CI runs from the repository root workflow `.github/workflows/ci.yml` on Node 22 and uses `luffy-app/` as its working directory.
+
 Run `npm run build` before either test. The play test writes screenshots and `results.json` to `test-artifacts/` (ignored by git). Set `BROWSER_PATH` if Edge or Chrome is in a non-standard location.
 
 ## Source layout
@@ -41,7 +43,7 @@ Use `http://localhost:5173/?debug=1` to show FPS, AI state, enemy health, and ge
 
 Scenario 20 starts a final voyage ending, then calls `Game.dispose()` twice from the browser test hook. It checks that the canvas, HUD, touch controls, voyage overlay, game loop, music timer, final-return timer, audio context, scene children, and input/canvas/resize listeners are removed with no console errors.
 
-Scenario 21 checks the quality setting in the browser: High uses 2048 shadows and full effects, Medium uses 1024 shadows and fewer effects, and Low turns shadows off, reduces the canvas resolution to 0.75x, and cuts particle bursts. The setting is saved across reloads.
+Scenario 21 checks the quality setting in the browser: High uses 2048 shadows and full effects, Medium uses 1024 shadows and fewer effects, and Low turns shadows off, reduces the canvas resolution to 0.75x, and cuts particle bursts. The setting is saved across reloads. It also slows the browser with CPU throttling to confirm Auto lowers the quality level under low FPS.
 
 ## Performance and quality
 

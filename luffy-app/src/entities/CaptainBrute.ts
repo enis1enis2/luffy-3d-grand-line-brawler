@@ -233,7 +233,7 @@ export class CaptainBrute extends Enemy {
       this.facingYaw = Math.atan2(toPlayerX, toPlayerZ);
       this.slamRadius = 0;
     } else if (state === 'ATTACK') {
-      if (this.sm.stateTimer < dt * 1.5) {
+      if (this.sm.stateTimer === 0) {
         this.onSlam?.();
         // After a heavy Phase 2/3 slam, open a short weak-point window
         if (this.phase >= 2) {

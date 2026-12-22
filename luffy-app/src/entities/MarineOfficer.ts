@@ -207,7 +207,7 @@ export class MarineOfficer extends Enemy {
       this.facingYaw = Math.atan2(nx, nz);
       this.burstRadius = 0;
     } else if (state === 'ATTACK') {
-      if (this.sm.stateTimer < dt * 1.5) {
+      if (this.sm.stateTimer === 0) {
         this.onBurst?.();
         if (this.phase >= 2) {
           this.vulnerable = true;

@@ -139,6 +139,7 @@ export interface HudSnapshot {
   campsCleared: number;
   campsTotal: number;
   objectiveText: string;
+  rushTimeRemaining: number;
   edgeArrowAngle: number | null;
   minimap: MinimapData;
   enemiesAlive: number;
@@ -255,6 +256,7 @@ export class HUD {
   private readonly diffHardBtn: HTMLElement;
   private readonly callbacks: HudCallbacks;
   private lastPanel: HudPanel = null;
+  private lastSnapshot: HudSnapshot | null = null;
   private lastComboRank = 'C';
 
   constructor(container: HTMLElement, cb: HudCallbacks) {
@@ -538,6 +540,7 @@ export class HUD {
   }
 
   public update(s: HudSnapshot): void {
+    this.lastSnapshot = s;
     this.root.dataset.screen = s.screen;
     this.root.dataset.reduceMotion = s.reduceMotion ? '1' : '0';
     this.islandTag.textContent = `ISLAND ${s.island}`;
@@ -555,7 +558,9 @@ export class HUD {
     this.levelTagEl.textContent = `LV ${s.level}`;
     this.levelBarEl.style.width = `${Math.max(0, Math.min(1, s.levelProgress)) * 100}%`;
     this.stageLabel.textContent = `CAMPS ${s.campsCleared} / ${s.campsTotal}`;
-    this.objectiveEl.textContent = s.objectiveText;
+    this.objectiveEl.textContent = s.rushTimeRemaining > 0
+      ? `${s.objectiveText} • BOUNTY RUSH ${Math.ceil(s.rushTimeRemaining)}s`
+      : s.objectiveText;
 
     if (s.unlockedGear < 5) {
       const next = (s.unlockedGear + 1) as GearLevel;
@@ -716,6 +721,8 @@ export class HUD {
     if (s.panel !== this.lastPanel) {
       this.lastPanel = s.panel;
       this.renderPanel(s, s.panel);
+    } else if (s.panel === 'settings') {
+      this.updateSettingsLabels(s);
     }
 
     const isEnd = s.screen === 'VICTORY' || s.screen === 'DEFEAT';
@@ -848,7 +855,10 @@ export class HUD {
       );
     });
     this.panelBody.querySelectorAll('[data-reduce-motion]').forEach((el) => {
-      el.addEventListener('click', () => this.callbacks.onSetReduceMotion(!s.reduceMotion));
+      el.addEventListener('click', () => {
+        const current = this.lastSnapshot?.reduceMotion ?? s.reduceMotion;
+        this.callbacks.onSetReduceMotion(!current);
+      });
     });
     this.panelBody.querySelectorAll('[data-quality]').forEach((el) => {
       el.addEventListener('click', () => this.callbacks.onCycleQuality());
@@ -856,6 +866,21 @@ export class HUD {
     this.panelBody.querySelector('[data-toggle-touch]')!.addEventListener('click', () => this.callbacks.onToggleTouch());
     this.panelBody.querySelector('[data-export-save]')!.addEventListener('click', () => this.callbacks.onExportSave());
     this.panelBody.querySelector('[data-reset-save]')!.addEventListener('click', () => this.callbacks.onResetSave());
+  }
+
+  /** Update labels in place so typing in the save box is not interrupted. */
+  private updateSettingsLabels(s: HudSnapshot): void {
+    const a = s.audioSettings;
+    const mutedBtn = this.panelBody.querySelector('[data-audio="muted"]');
+    if (mutedBtn) mutedBtn.textContent = `Master Sound: ${a.muted ? 'OFF' : 'ON'}`;
+    const musicBtn = this.panelBody.querySelector('[data-audio="music"]');
+    if (musicBtn) musicBtn.textContent = `Music: ${a.music ? 'ON' : 'OFF'}`;
+    const sfxBtn = this.panelBody.querySelector('[data-audio="sfx"]');
+    if (sfxBtn) sfxBtn.textContent = `SFX: ${a.sfx ? 'ON' : 'OFF'}`;
+    const reduceBtn = this.panelBody.querySelector('[data-reduce-motion]');
+    if (reduceBtn) reduceBtn.textContent = `Reduce Motion: ${s.reduceMotion ? 'ON' : 'OFF'}`;
+    const qualityBtn = this.panelBody.querySelector('[data-quality]');
+    if (qualityBtn) qualityBtn.textContent = `Quality: ${qualitySettingLabel(s.qualitySetting, s.qualityEffective)}`;
   }
 
   private renderStory(card: StoryCard | null): void {

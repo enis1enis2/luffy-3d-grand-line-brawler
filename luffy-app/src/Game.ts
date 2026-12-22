@@ -39,6 +39,7 @@ import {
 } from './systems/CombatHandlers';
 import { CombatSystem } from './systems/CombatSystem';
 import { disposeObject3D, removeAndDispose } from './systems/Dispose';
+import { HakiEffects, type HakiMomentKind } from './systems/HakiEffects';
 import {
   computeObjective,
   countAliveEnemies,
@@ -64,7 +65,6 @@ import {
 import {
   bountyForXp,
   computeXpGain,
-  CONQUEROR_WILLPOWER_THRESHOLD,
   ENEMY_COLOR,
   formatBounty,
   gearLabel,
@@ -156,6 +156,9 @@ const ISLAND_DATA: Record<IslandId, LevelData> = {
   6: island6Raw as LevelData,
 };
 
+/** Bounty Rush: clear every camp within this many seconds for a bonus. */
+const RUSH_CAMP_TIME_LIMIT = 90;
+
 interface FloatingWorldText {
   world: THREE.Vector3;
   text: string;
@@ -188,8 +191,7 @@ export class Game {
   private currentIsland: IslandId = 1;
   private level: LevelData;
 
-  private readonly hakiRingMesh: THREE.Mesh;
-  private hakiRingTimer = 0;
+  private readonly haki: HakiEffects;
 
   private lockedEnemy: Enemy | null = null;
   private activeBoss: Boss | null = null;
@@ -222,6 +224,7 @@ export class Game {
   private pendingBriefingIsland: IslandId | null = null;
   private rematchIsland: IslandId | null = null;
   private rematchRush = false;
+  private rushTimeRemaining = 0;
   private isRematchRun = false;
   private islandRunTime = 0;
   private islandHitsTaken = 0;
@@ -325,21 +328,6 @@ export class Game {
     this.arena = buildArena(this.scene, this.level);
     this.activeObstacles = this.level.obstacles;
 
-    // Expanding Haki shockwave ring VFX
-    this.hakiRingMesh = new THREE.Mesh(
-      new THREE.RingGeometry(0.65, 1.15, 36),
-      new THREE.MeshBasicMaterial({
-        color: '#a855f7',
-        transparent: true,
-        opacity: 0.9,
-        side: THREE.DoubleSide,
-      }),
-    );
-    this.hakiRingMesh.rotation.x = -Math.PI / 2;
-    this.hakiRingMesh.position.y = 0.12;
-    this.hakiRingMesh.visible = false;
-    this.scene.add(this.hakiRingMesh);
-
     this.audio = new AudioSystem();
     this.audio.setMuted(this.audioSettings.muted);
     this.audio.setMusicEnabled(this.audioSettings.music);
@@ -373,11 +361,14 @@ export class Game {
       clearToastHold: () => {
         this.toastHold = 0;
       },
-      notePlayerHit: (damage) => {
+      notePlayerHit: (damage, isSeastone) => {
         if (damage <= 0) return;
         this.islandHitsTaken += 1;
         if (this.bossFightStarted) this.bossHitsTaken += 1;
-        this.recordHakiMoment('armament');
+        // Black-spark clash belongs to Armament hardening, seastone contact, or a boss exchange.
+        if (this.player.armamentActive || isSeastone || this.bossFightStarted) {
+          this.recordHakiMoment('armament');
+        }
       },
     };
 
@@ -386,6 +377,24 @@ export class Game {
     this.player.setMaxUnlockedGear(getMaxUnlockedGear(this.powerLevel, this.bossGear5Awakened));
 
     this.combat = new CombatSystem(this.particles, this.cameraRig, createCombatCallbacks(handlerHost));
+    this.haki = new HakiEffects({
+      scene: this.scene,
+      audio: this.audio,
+      particles: this.particles,
+      cameraRig: this.cameraRig,
+      getPlayer: () => this.player,
+      getEnemies: () => this.enemies,
+      getScreen: () => this.screen,
+      getSignatureCooldown: () => this.signatureFinisherCooldown,
+      setSignatureCooldown: (seconds) => {
+        this.signatureFinisherCooldown = seconds;
+      },
+      showToast: (text, duration) => this.showToast(text, duration),
+      spawnFloatingText: (origin, heightOffset, text, color, life) =>
+        this.spawnFloatingText(origin, heightOffset, text, color, life),
+      registerConquerorKo: (enemy) => this.registerKo(enemy, { sneak: false, attackKind: 'conqueror' }),
+      computeAttackDir: () => this.computeAttackDir(),
+    });
 
     this.touch = new TouchControls(container, {
       onPistol: () => { this.audio.unlock(); this.touchQueue.pistol = true; },
@@ -562,7 +571,10 @@ export class Game {
     const next: QualityLevel = this.qualityEffective === 'high' ? 'medium' : 'low';
     this.qualityEffective = next;
     this.applyQualityProfile();
-    this.showToast(`QUALITY AUTO: ${next.toUpperCase()}`, 1.4);
+    // Do not overwrite gameplay toasts (level-up, camp cleared, boss warning).
+    if (this.toastTimer <= 0 && this.toastMessage === null) {
+      this.showToast(`QUALITY AUTO: ${next.toUpperCase()}`, 1.4);
+    }
   }
 
   private saveProgress(): void {
@@ -691,6 +703,18 @@ export class Game {
     this.audio.setMuted(false);
     this.audio.setMusicEnabled(true);
     this.audio.setSfxEnabled(true);
+    this.reduceMotion = false;
+    this.cameraRig.setReduceMotion(false);
+    this.qualitySetting = 'auto';
+    this.qualityEffective = resolveQualityLevel('auto');
+    this.applyQualityProfile();
+    this.rematchRush = false;
+    this.rushTimeRemaining = 0;
+    this.isRematchRun = false;
+    this.rematchIsland = null;
+    this.panel = null;
+    this.storyCard = null;
+    this.pendingBriefingIsland = null;
     this.ordersSeen = true;
     saveOrdersSeen(true);
     this.player.applyPowerLevel(1);
@@ -772,12 +796,13 @@ export class Game {
     }
     this.rematchIsland = island;
     this.rematchRush = rush;
+    this.rushTimeRemaining = rush ? RUSH_CAMP_TIME_LIMIT : 0;
     this.isRematchRun = true;
     this.panel = null;
     this.loadIsland(island);
     this.showToast(
       rush
-        ? 'BOUNTY RUSH — CLEAR ALL CAMPS FAST BEFORE THE BOSS!'
+        ? `BOUNTY RUSH — CLEAR ALL CAMPS IN ${RUSH_CAMP_TIME_LIMIT}s!`
         : `BOSS REMATCH — ${ISLAND_LORE[island].bossName.toUpperCase()}!`,
       2.0,
     );
@@ -854,6 +879,13 @@ export class Game {
     }
     this.screen = 'TITLE';
     this.waterActive = false;
+    this.rematchRush = false;
+    this.rushTimeRemaining = 0;
+    this.isRematchRun = false;
+    this.rematchIsland = null;
+    this.panel = null;
+    this.storyCard = null;
+    this.pendingBriefingIsland = null;
     this.audio.setMusicFast(false);
     document.exitPointerLock?.();
   }
@@ -937,8 +969,7 @@ export class Game {
     this.screen = 'PLAYING';
     this.autoQualityAnchor = 0;
     this.autoQualityFrames = 0;
-    this.hakiRingTimer = 0;
-    this.hakiRingMesh.visible = false;
+    this.haki.reset();
 
     this.spawnEncounters();
     this.arena.updateShadow(this.player.position);
@@ -952,8 +983,14 @@ export class Game {
   private announceIslandLore(island: IslandId): void {
     const lore = ISLAND_LORE[island];
     if (island === 3) {
-      this.toastHold = Math.max(this.toastHold, 2.6);
-      this.showToast('SEA-PRISM NETS! DEVIL FRUIT USERS CAN\'T SWIM — STAY ON THE PLATFORMS!', 2.8);
+      if (!this.adventureLog.waterHintSeen) {
+        this.adventureLog.waterHintSeen = true;
+        saveAdventureLog(this.adventureLog);
+        this.toastHold = Math.max(this.toastHold, 2.6);
+        this.showToast('SEA-PRISM NETS! DEVIL FRUIT USERS CAN\'T SWIM — STAY ON THE PLATFORMS!', 2.8);
+      } else {
+        this.showToast('SEA-PRISM NETS — STAY OFF THE WATER!', 1.8);
+      }
     } else if (island === 5) {
       this.showToast(`${lore.threat} LIGHTNING? RUBBER!`, 2.2);
     } else {
@@ -1048,6 +1085,8 @@ export class Game {
 
   private callMarineReinforcements(caller: Enemy): void {
     if (this.spawnGraceTimer > 0 || this.marineReinforcementsCalled.has(caller)) return;
+    // Reinforcements cannot call more reinforcements (prevents an endless alert chain).
+    if (caller.id.includes('_reinforcement_')) return;
     if (!caller.campId || caller.kind !== 'marine_grunt' && caller.kind !== 'shield_guard' && caller.kind !== 'marine_captain') return;
     const camp = this.level.camps?.find((c) => c.id === caller.campId);
     if (!camp) return;
@@ -1055,7 +1094,7 @@ export class Game {
     const count = this.difficulty === 'hard' ? 2 : 1;
     for (let i = 0; i < count; i += 1) {
       this.addEnemy({
-        id: `${camp.id}_reinforcement_${i}_marine_grunt`,
+        id: `${caller.id}_reinforcement_${i}_marine_grunt`,
         x: camp.center.x + (i === 0 ? 3 : -3),
         y: camp.center.y,
         z: camp.center.z + 3,
@@ -1081,7 +1120,33 @@ export class Game {
   }
 
   private createBoss(spawn: SpawnDef): Boss {
-    return createBossForGame(this, spawn);
+    const game = this;
+    return createBossForGame(
+      {
+        scene: this.scene,
+        level: this.level,
+        audio: this.audio,
+        cameraRig: this.cameraRig,
+        particles: this.particles,
+        player: this.player,
+        get toastHold() {
+          return game.toastHold;
+        },
+        set toastHold(value: number) {
+          game.toastHold = value;
+        },
+        get activeBoss() {
+          return game.activeBoss;
+        },
+        set activeBoss(value: Boss | null) {
+          game.activeBoss = value;
+        },
+        showToast: (text, duration) => game.showToast(text, duration),
+        awakenGear5: () => game.awakenGear5(),
+        applyBossDifficulty: (boss, baseHp) => game.applyBossDifficulty(boss, baseHp),
+      },
+      spawn,
+    );
   }
 
   public applyBossDifficulty(boss: Boss, baseHp: number): void {
@@ -1251,12 +1316,13 @@ export class Game {
   }
 
   private handleIslandVictory(): void {
+    const defeatedBoss = this.activeBoss;
     this.activeBoss = null;
     this.releaseGate();
     this.waterActive = false;
     this.audio.setMusicFast(false);
     this.markIslandCleared(this.currentIsland);
-    this.recordBossClear();
+    this.recordBossClear(defeatedBoss);
     this.saveProgress();
     this.saveBestScore();
     this.particles.spawnBurst(
@@ -1281,11 +1347,11 @@ export class Game {
     this.startVoyage(final ? 'final' : 'next', targetIsland, victory);
   }
 
-  private recordBossClear(): void {
+  private recordBossClear(defeatedBoss: Boss | null): void {
     const island = this.currentIsland;
     const lore = ISLAND_LORE[island];
     const timeSeconds = Math.max(0.1, this.bossFightTime > 0 ? this.bossFightTime : this.islandRunTime);
-    const combo = Math.max(this.comboCount, this.bossRanks.get(this.activeBoss ?? ({} as Enemy)) ?? 0);
+    const combo = Math.max(this.comboCount, defeatedBoss ? (this.bossRanks.get(defeatedBoss) ?? 0) : 0);
     const noHit = this.bossHitsTaken === 0;
     const timeScore = timeSeconds <= 25 ? 3 : timeSeconds <= 50 ? 2 : timeSeconds <= 90 ? 1 : 0;
     const comboScore = combo >= 30 ? 3 : combo >= 20 ? 2 : combo >= 10 ? 1 : 0;
@@ -1311,11 +1377,7 @@ export class Game {
     this.adventureLog.bestTimeSeconds = this.adventureLog.bestTimeSeconds === null
       ? timeSeconds
       : Math.min(this.adventureLog.bestTimeSeconds, timeSeconds);
-    if (this.rematchRush) {
-      this.adventureLog.rushClears += 1;
-      this.bounty += bonus;
-      this.showToast(`BOUNTY RUSH CLEAR! +${formatBounty(bonus)}`, 1.8);
-    } else if (this.isRematchRun) {
+    if (this.isRematchRun) {
       this.adventureLog.rematchWins += 1;
       this.bounty += bonus;
       this.showToast(`${rank} RANK REMATCH! +${formatBounty(bonus)}`, 1.8);
@@ -1325,6 +1387,7 @@ export class Game {
     this.bossFightTime = 0;
     this.bossHitsTaken = 0;
     this.rematchRush = false;
+    this.rushTimeRemaining = 0;
     this.isRematchRun = false;
     saveAdventureLog(this.adventureLog);
     this.saveProgress();
@@ -1378,85 +1441,13 @@ export class Game {
 
   // ---------------------------------------------------------------- combat
 
-  /**
-   * One signature Luffy-style finisher per Gear, reusing the existing attack/cooldown
-   * pipeline. Cosmetic callouts and FX only; damage still comes from the chosen attack.
-   */
+  /** Signature Luffy-style finisher per Gear (cosmetic FX; damage via Player attacks). */
   private triggerSignatureFinisher(): void {
-    if (this.signatureFinisherCooldown > 0) {
-      this.showToast(`FINISHER READY IN ${this.signatureFinisherCooldown.toFixed(1)}s`, 0.8);
-      return;
-    }
-    if (this.player.attackPhase !== 'IDLE' || this.player.pistolCooldown > 0 || this.player.bazookaCooldown > 0) return;
-    const dir = this.computeAttackDir();
-    let name = '';
-    let color = '#fde047';
-    if (this.player.gear === 2) {
-      name = 'JET STAMP!';
-      color = '#fdba74';
-      this.player.tryPistol(dir);
-    } else if (this.player.gear === 3) {
-      name = 'GIANT PISTOL SLAM!';
-      this.player.tryBazooka(dir);
-    } else if (this.player.gear === 4) {
-      const stance = this.player.gear4Stance;
-      name = stance === 'snake' ? 'CONQUEROR SNAKE SHOT!' : stance === 'tank' ? 'TANKMAN COUNTER!' : 'KONG GUN!';
-      this.player.tryBazooka(dir);
-    } else if (this.player.gear === 5) {
-      name = 'CARTOON MALLET!';
-      this.player.tryBazooka(dir);
-    } else {
-      name = 'GUM-GUM PISTOL FINISHER!';
-      this.player.tryPistol(dir);
-    }
-    this.signatureFinisherCooldown = 6;
-    this.audio.playBazookaBoom();
-    this.cameraRig.triggerShake(0.3, 0.22);
-    this.spawnFloatingText(this.player.position, 2.6, name, color, 1.2);
-    this.particles.spawnBurst(
-      new THREE.Vector3(this.player.position.x, this.player.position.y + 1.2, this.player.position.z),
-      20,
-      color,
-      8,
-      1.0,
-    );
-    this.showToast(name, 1.1);
+    this.haki.triggerSignatureFinisher();
   }
 
   private triggerHakiBurst(): void {
-    if (this.player.haki < 50 || this.player.hakiCooldown > 0 || this.screen !== 'PLAYING') return;
-    this.player.haki -= 50;
-    this.player.hakiCooldown = this.player.hakiMaxCooldown;
-    this.hakiRingTimer = 0.45;
-    this.hakiRingMesh.visible = true;
-    this.hakiRingMesh.position.set(this.player.position.x, this.player.position.y + 0.15, this.player.position.z);
-    this.hakiRingMesh.scale.setScalar(0.8);
-    this.audio.playHakiBurst();
-    this.cameraRig.triggerShake(0.32, 0.24);
-    this.particles.spawnBurst(
-      new THREE.Vector3(this.player.position.x, this.player.position.y + 1.2, this.player.position.z),
-      22,
-      '#c084fc',
-      9,
-      1.1,
-    );
-    this.showToast("CONQUEROR'S BURST!", 1.1);
-    this.recordHakiMoment('conqueror');
-
-    for (let i = this.enemies.length - 1; i >= 0; i--) {
-      const e = this.enemies[i];
-      if (!e.alive) continue;
-      const dist = Math.hypot(e.position.x - this.player.position.x, e.position.z - this.player.position.z);
-      if (dist > 8.5) continue;
-      const result = e.applyConqueror(CONQUEROR_WILLPOWER_THRESHOLD);
-      if (result === 'stunned') {
-        this.spawnFloatingText(e.position, e.height + 0.7, 'STUNNED!', '#c084fc', 0.9);
-      } else if (result === 'ko') {
-        // Conqueror's KO deals 0 damage and only affects weak-willed regular enemies.
-        this.registerKo(e, { sneak: false, attackKind: 'conqueror' });
-        if (this.screen !== 'PLAYING') break;
-      }
-    }
+    this.haki.triggerConquerorBurst();
   }
 
   private triggerRocket(): void {
@@ -1532,20 +1523,8 @@ export class Game {
   }
 
   /** Cosmetic Haki moments only — no new power stats or power creep. */
-  private recordHakiMoment(kind: 'observation' | 'armament' | 'conqueror', origin?: THREE.Vector3): void {
-    const at = origin ?? this.player.position;
-    if (kind === 'observation') {
-      this.spawnFloatingText(at, 2.45, 'OBSERVATION HAKI!', '#67e8f9', 0.9);
-      this.particles.spawnBurst(at, 8, '#a5f3fc', 4.5, 0.65);
-      return;
-    }
-    if (kind === 'armament') {
-      this.spawnFloatingText(at, 1.8, 'ARMAMENT SPARK!', '#0f172a', 0.8);
-      this.particles.spawnBurst(at, 6, '#111827', 3.5, 0.5);
-      return;
-    }
-    this.spawnFloatingText(at, 2.0, 'CONQUEROR\'S INTIMIDATION!', '#d8b4fe', 0.9);
-    this.particles.spawnBurst(at, 10, '#c084fc', 5, 0.7);
+  private recordHakiMoment(kind: HakiMomentKind, origin?: THREE.Vector3): void {
+    this.haki.recordMoment(kind, origin);
   }
 
   private spawnFloatingText(
@@ -1699,8 +1678,10 @@ export class Game {
     }
 
     if (this.input.wasJustPressed('KeyM')) {
-      this.audio.setMuted(!this.audio.isMuted);
-      this.showToast(this.audio.isMuted ? 'SFX MUTED' : 'SFX ON', 0.7);
+      this.audioSettings = { ...this.audioSettings, muted: !this.audioSettings.muted };
+      this.audio.setMuted(this.audioSettings.muted);
+      saveAudioSettings(this.audioSettings);
+      this.showToast(this.audioSettings.muted ? 'MASTER SOUND OFF' : 'MASTER SOUND ON', 0.7);
     }
 
     // R restarts ONLY on Defeat or Victory (final) screens.
@@ -1713,7 +1694,11 @@ export class Game {
       return;
     }
 
-    if (this.input.wasJustPressed('KeyP') && (this.screen === 'PLAYING' || this.screen === 'PAUSED')) {
+    if (
+      this.input.wasJustPressed('KeyP') &&
+      !this.panel &&
+      (this.screen === 'PLAYING' || this.screen === 'PAUSED')
+    ) {
       this.togglePause();
     }
 
@@ -1774,13 +1759,7 @@ export class Game {
       if (f.age >= f.life) this.floatingTexts.splice(i, 1);
     }
 
-    if (this.hakiRingTimer > 0) {
-      this.hakiRingTimer = Math.max(0, this.hakiRingTimer - dt);
-      const t = 1 - this.hakiRingTimer / 0.45;
-      this.hakiRingMesh.scale.setScalar(0.8 + t * 8.5);
-      (this.hakiRingMesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - t);
-      if (this.hakiRingTimer === 0) this.hakiRingMesh.visible = false;
-    }
+    this.haki.update(dt);
 
     if (this.combat.tickHitStop(dt)) {
       this.particles.update(dt * 0.35);
@@ -1923,6 +1902,25 @@ export class Game {
     // DECISION: bosses stay dormant until ALL camps are cleared AND the player enters bossArena.triggerRadius; then the gate locks. This matches the objective text.
     const campsTotalForGate = this.level.camps?.length ?? 0;
     const campsClearedForGate = countClearedCamps(this.enemies, this.level);
+    if (this.rematchRush) {
+      this.rushTimeRemaining = Math.max(0, this.rushTimeRemaining - dt);
+      if (campsTotalForGate > 0 && campsClearedForGate >= campsTotalForGate) {
+        const bonus = Math.round(ISLAND_LORE[this.currentIsland].recommendedBounty * 0.15);
+        this.bounty += bonus;
+        this.adventureLog.rushClears += 1;
+        saveAdventureLog(this.adventureLog);
+        this.saveProgress();
+        this.rematchRush = false;
+        this.rushTimeRemaining = 0;
+        this.toastHold = Math.max(this.toastHold, 1.2);
+        this.showToast(`BOUNTY RUSH CLEAR! ALL CAMPS IN TIME — +${formatBounty(bonus)}`, 1.8);
+      } else if (this.rushTimeRemaining <= 0) {
+        this.rematchRush = false;
+        this.rushTimeRemaining = 0;
+        this.toastHold = Math.max(this.toastHold, 1.0);
+        this.showToast('BOUNTY RUSH FAILED — TIME UP! NO RUSH BONUS.', 1.8);
+      }
+    }
     const gateResult = evaluateBossGate({
       arena: this.level.bossArena,
       bossAlive: Boolean(this.activeBoss && this.activeBoss.alive),
@@ -2221,6 +2219,7 @@ export class Game {
         campsCleared,
         campsTotal,
         objectiveText,
+        rushTimeRemaining: this.rushTimeRemaining,
         edgeArrowAngle,
         minimap: this.buildMinimap(),
         enemiesAlive: countAliveEnemies(this.enemies),

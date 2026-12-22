@@ -246,14 +246,6 @@ export class CombatSystem {
                     : 16;
         const dmg = Math.round(baseDmg * enemyDamageMult * enemy.damageMult);
         const type = toPlayerDamageType(enemy.attackElement);
-        // Actual HP lost after player resistances (blunt/bullet ×0.75, Gear 4 stance).
-        let actualDmg = dmg;
-        if (type === 'blunt' || type === 'bullet') actualDmg = Math.round(dmg * 0.75);
-        if (player.gear === 4 && player.gear4Timer > 0) {
-          if (player.gear4Stance === 'tank') actualDmg = Math.round(actualDmg * 0.5);
-          else if (player.gear4Stance === 'bounce') actualDmg = Math.round(actualDmg * 0.85);
-          else if (player.gear4Stance === 'snake') actualDmg = Math.round(actualDmg * 0.9);
-        }
         const hurt = player.takeDamage(dmg, this.tmpDir, type);
         if (hurt) {
           const isSeastone = enemy.attackElement === 'seastone';
@@ -261,7 +253,7 @@ export class CombatSystem {
           this.tmpHitPos.set(player.position.x, player.position.y + 1.2, player.position.z);
           this.particles.spawnBurst(this.tmpHitPos, 9, isSeastone ? '#22d3ee' : '#ff595e', 5, 0.85);
           this.cameraRig.triggerShake(0.24, 0.15);
-          this.events.onPlayerHit?.(actualDmg, isSeastone);
+          this.events.onPlayerHit?.(player.lastDamageTaken, isSeastone);
         }
       }
     }
@@ -385,7 +377,7 @@ export class CombatSystem {
         if (hurt) {
           this.particles.spawnBurst(p.position, 8, '#ff595e', 5, 0.75);
           this.cameraRig.triggerShake(0.18, 0.12);
-          this.events.onPlayerHit?.(dmg, false);
+          this.events.onPlayerHit?.(player.lastDamageTaken, false);
         }
       }
     }

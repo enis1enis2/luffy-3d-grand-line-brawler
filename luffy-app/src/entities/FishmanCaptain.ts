@@ -222,7 +222,7 @@ export class FishmanCaptain extends Enemy {
       this.facingYaw = Math.atan2(toPlayerX, toPlayerZ);
       this.slamRadius = 0;
     } else if (state === 'ATTACK') {
-      if (this.sm.stateTimer < dt * 1.5) {
+      if (this.sm.stateTimer === 0) {
         this.onSlam?.();
         if (this.phase >= 2) {
           this.vulnerable = true;

@@ -42,6 +42,8 @@ export class Player {
   public maxStamina = 100;
   public haki = 0;
   public maxHaki = 100;
+  /** Actual HP lost on the last successful hit (after resistances and floors). */
+  public lastDamageTaken = 0;
   public grounded = true;
 
   // Gears 1-5
@@ -578,6 +580,7 @@ export class Player {
    * Blades, Seastone, and elemental water/wind/lightning use the caller's value.
    */
   public takeDamage(amount: number, knockDir: THREE.Vector3, damageType: 'blunt' | 'blade' | 'bullet' | 'seastone' | 'water' | 'wind' = 'blunt'): boolean {
+    this.lastDamageTaken = 0;
     if (this.invulnTimer > 0 || this.hp <= 0) return false;
     let mult = 1.0;
     if (damageType === 'blunt' || damageType === 'bullet') mult *= 0.75;
@@ -591,7 +594,9 @@ export class Player {
         mult *= 0.9;
       }
     }
-    this.hp = Math.max(0, this.hp - Math.round(amount * mult));
+    const before = this.hp;
+    this.hp = Math.max(0, before - Math.round(amount * mult));
+    this.lastDamageTaken = before - this.hp;
     this.hurtFlash = 0.2;
     this.invulnTimer = 0.38;
     const kbMult = this.gear === 4 && this.gear4Stance === 'tank' ? 0.3 : this.gear === 4 && this.gear4Stance === 'bounce' ? 0.7 : 1.0;

@@ -1411,17 +1411,29 @@ async function main() {
           const inside = (r) => !r || (r.l >= -0.5 && r.t >= -0.5 && r.r <= vw + 0.5 && r.b <= vh + 0.5);
           const overlap = (a, b) => !!a && !!b && a.l < b.r - 0.5 && a.r > b.l + 0.5 && a.t < b.b - 0.5 && a.b > b.t + 0.5;
           const sel = {
-            topLeft: '.hud-top-left', topRight: '.hud-top-right', stick: '.touch-stick',
-            actions: '.touch-actions', gears: '.touch-gears', bottom: '.hud-bottom',
+            status: '.status-row', progress: '.progress-row', cooldowns: '.cooldowns',
+            minimap: '.minimap', islandTag: '.island-tag', stage: '.stage-label', objective: '.objective',
+            topRight: '.top-right', enemy: '.enemy-panel',
+            stick: '.touch-stick', actions: '.touch-actions', gears: '.touch-gears', bottom: '.hud-bottom',
           };
           const rects = Object.fromEntries(Object.entries(sel).map(([k, v]) => [k, rect(v)]));
           return {
             vw, vh, rects,
             outOfView: Object.entries(rects).filter(([, r]) => r && !inside(r)).map(([k]) => k),
             overlaps: [
-              ['topLeft', 'topRight'], ['topLeft', 'actions'], ['topLeft', 'stick'], ['topLeft', 'gears'],
+              ['islandTag', 'minimap'], ['islandTag', 'status'], ['minimap', 'status'],
+              ['status', 'progress'], ['status', 'topRight'], ['status', 'enemy'],
+              ['progress', 'cooldowns'], ['progress', 'minimap'], ['progress', 'enemy'],
+              ['cooldowns', 'minimap'], ['cooldowns', 'stage'], ['cooldowns', 'enemy'], ['cooldowns', 'objective'],
+              ['minimap', 'stage'], ['stage', 'objective'], ['objective', 'stick'],
+              ['topRight', 'enemy'], ['enemy', 'stick'], ['enemy', 'actions'], ['enemy', 'gears'],
               ['topRight', 'actions'], ['topRight', 'stick'], ['topRight', 'gears'],
-              ['stick', 'actions'], ['stick', 'gears'], ['actions', 'gears'], ['bottom', 'actions'], ['bottom', 'stick'],
+              ['status', 'actions'], ['status', 'stick'], ['status', 'gears'],
+              ['progress', 'actions'], ['progress', 'stick'], ['progress', 'gears'],
+              ['cooldowns', 'actions'], ['cooldowns', 'stick'], ['cooldowns', 'gears'],
+              ['objective', 'actions'], ['objective', 'gears'],
+              ['stick', 'actions'], ['stick', 'gears'], ['actions', 'gears'],
+              ['bottom', 'actions'], ['bottom', 'stick'], ['bottom', 'gears'],
             ].filter(([a, b]) => overlap(rects[a], rects[b])).map(([a, b]) => a + '+' + b),
           };
         })()`);
@@ -1602,7 +1614,45 @@ async function main() {
       assert(persisted.setting === 'low' && persisted.effective === 'low', `quality not persisted: ${JSON.stringify(persisted)}`);
       assert(persistedLabel.includes('Low'), `quality label not persisted: ${persistedLabel}`);
       await shot('21-quality-low.png');
-      return { levels, persisted };
+      // Auto mode: slow gameplay must step quality down and keep playing.
+      await call('setQuality', 'auto');
+      await call('startIsland', 6);
+      await call('setSeed', 12345);
+      await sleep(300);
+      const info6 = await call('getIslandInfo');
+      for (const c of info6.camps) await call('killAllInCamp', c.id);
+      await call('teleportPlayer', info6.bossArena.center.x, info6.bossArena.center.z);
+      await waitFor(`window.__luffyTest.getState().bossFightStarted === true`, 4000, 'auto slowdown boss');
+      await sleep(500);
+      const autoBefore = await call('getQualityState');
+      let autoAfter;
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 8 }, sessionId);
+      try {
+        await sleep(5200);
+        autoAfter = await call('getQualityState');
+      } finally {
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }, sessionId);
+      }
+      const rank = { low: 0, medium: 1, high: 2 };
+      assert(autoBefore.setting === 'auto', `auto setting lost: ${autoBefore.setting}`);
+      assert(autoAfter.setting === 'auto', `auto setting changed: ${autoAfter.setting}`);
+      assert(autoBefore.effective !== 'low', `auto started at low; cannot test downgrade`);
+      assert(
+        rank[autoAfter.effective] < rank[autoBefore.effective],
+        `auto did not downgrade under slow FPS: ${autoBefore.effective} -> ${autoAfter.effective}`,
+      );
+      assert(
+        autoAfter.shadowMapSize < autoBefore.shadowMapSize ||
+          autoAfter.pixelRatio < autoBefore.pixelRatio ||
+          autoAfter.particleScale < autoBefore.particleScale,
+        'auto downgrade did not reduce shadows, resolution, or effects',
+      );
+      return {
+        levels,
+        persisted,
+        autoBefore: { effective: autoBefore.effective, shadowMapSize: autoBefore.shadowMapSize, pixelRatio: autoBefore.pixelRatio },
+        autoAfter: { effective: autoAfter.effective, shadowMapSize: autoAfter.shadowMapSize, pixelRatio: autoAfter.pixelRatio },
+      };
     });
 
     if (errors.length) {

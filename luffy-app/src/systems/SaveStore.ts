@@ -1,5 +1,5 @@
 import type { IslandId } from '../core/types';
-import { bountyForXp, migrateProgress, STARTING_BOUNTY, xpForLevel } from './Progression';
+import { bountyForXp, MAX_LEVEL, migrateProgress, STARTING_BOUNTY, xpForLevel } from './Progression';
 import { isQualitySetting, type QualitySetting } from './Quality';
 
 const BEST_SCORE_KEY = 'luffy_3d_best_ko';
@@ -38,6 +38,8 @@ export interface AdventureLog {
   bestTimeSeconds: number | null;
   rematchWins: number;
   rushClears: number;
+  /** True once the first-time "Devil Fruit users can't swim" warning has been shown. */
+  waterHintSeen: boolean;
 }
 
 export interface AudioSettings {
@@ -59,7 +61,14 @@ export interface SaveExport {
 }
 
 export function emptyAdventureLog(): AdventureLog {
-  return { bossRecords: {}, bestCombo: 0, bestTimeSeconds: null, rematchWins: 0, rushClears: 0 };
+  return {
+    bossRecords: {},
+    bestCombo: 0,
+    bestTimeSeconds: null,
+    rematchWins: 0,
+    rushClears: 0,
+    waterHintSeen: false,
+  };
 }
 
 export function defaultAudioSettings(): AudioSettings {
@@ -226,6 +235,7 @@ export function loadAdventureLog(): AdventureLog {
       bestTimeSeconds: bestTime > 0 ? bestTime : null,
       rematchWins: Math.floor(positiveNumber(value.rematchWins)),
       rushClears: Math.floor(positiveNumber(value.rushClears)),
+      waterHintSeen: value.waterHintSeen === true,
     };
   } catch {
     return fallback;
@@ -246,13 +256,18 @@ export function loadProgressRecord(): ProgressRecord {
     const raw: unknown = rawText ? JSON.parse(rawText) : {};
     const migrated = migrateProgress(raw);
     const legacyKos = Number((raw as { totalKos?: unknown })?.totalKos ?? 0);
+    const storedBounty = Number((raw as { bounty?: unknown })?.bounty);
+    const bounty =
+      Number.isFinite(storedBounty) && storedBounty >= STARTING_BOUNTY
+        ? Math.floor(storedBounty)
+        : bountyForXp(migrated.xpTotal);
     return {
       totalKos: Number.isFinite(legacyKos) && legacyKos > 0 ? Math.floor(legacyKos) : 0,
       xpTotal: migrated.xpTotal,
       xpIntoLevel: migrated.xpIntoLevel,
       powerLevel: migrated.level,
       xpNeed: xpForLevel(migrated.level),
-      bounty: bountyForXp(migrated.xpTotal),
+      bounty,
     };
   } catch {
     return {
@@ -307,16 +322,24 @@ export function importSave(text: string): SaveExport | null {
     if (!value.progress || !Array.isArray(value.clearedIslands)) return null;
     const progress = value.progress;
     if (!Number.isFinite(progress.xpTotal) || !Number.isFinite(progress.powerLevel)) return null;
+    const powerLevel = Math.min(
+      MAX_LEVEL,
+      Math.max(1, Math.floor(positiveNumber(progress.powerLevel, 1))),
+    );
+    const xpNeed = xpForLevel(powerLevel);
 
     const data: SaveExport = {
       version: SAVE_VERSION,
       progress: {
         totalKos: Math.floor(positiveNumber(progress.totalKos)),
         xpTotal: Math.floor(positiveNumber(progress.xpTotal)),
-        xpIntoLevel: Math.floor(positiveNumber(progress.xpIntoLevel)),
-        powerLevel: Math.max(1, Math.floor(positiveNumber(progress.powerLevel, 1))),
-        xpNeed: xpForLevel(Math.max(1, Math.floor(positiveNumber(progress.powerLevel, 1)))),
-        bounty: Math.floor(positiveNumber(progress.bounty, STARTING_BOUNTY)),
+        xpIntoLevel: Math.min(xpNeed, Math.floor(positiveNumber(progress.xpIntoLevel))),
+        powerLevel,
+        xpNeed,
+        bounty: Math.max(
+          STARTING_BOUNTY,
+          Math.floor(positiveNumber(progress.bounty, STARTING_BOUNTY)),
+        ),
       },
       clearedIslands: ALL_ISLANDS.filter((id) => value.clearedIslands!.includes(id)),
       bestScore: Math.floor(positiveNumber(value.bestScore)),
@@ -344,6 +367,7 @@ export function importSave(text: string): SaveExport | null {
         bestTimeSeconds: bestTime > 0 ? bestTime : null,
         rematchWins: Math.floor(positiveNumber(importedLog.rematchWins)),
         rushClears: Math.floor(positiveNumber(importedLog.rushClears)),
+        waterHintSeen: importedLog.waterHintSeen === true,
       };
     }
 

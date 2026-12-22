@@ -39,6 +39,7 @@ export interface HudSnapshotInput {
   campsCleared: number;
   campsTotal: number;
   objectiveText: string;
+  rushTimeRemaining: number;
   edgeArrowAngle: number | null;
   minimap: MinimapData;
   enemiesAlive: number;
@@ -124,6 +125,7 @@ export function buildHudSnapshot(input: HudSnapshotInput): HudSnapshot {
     campsCleared: input.campsCleared,
     campsTotal: input.campsTotal,
     objectiveText: input.objectiveText,
+    rushTimeRemaining: input.rushTimeRemaining,
     edgeArrowAngle: input.edgeArrowAngle,
     minimap: input.minimap,
     enemiesAlive: input.enemiesAlive,

@@ -320,3 +320,33 @@ Note: this environment uses software rendering, which is slow; the 20 FPS floor 
 ## 7. Updated Recommended Cleanups Outside `luffy-app/` (not performed)
 
 Same list as v2 (still untouched): delete the root duplicate `node_modules/`, stale root `dist/`, unused `freebuff-sites-build/`, the root Vite prototype files (`src/`, `package.json`, `vite.config.ts`, `index.html`) and `luffy-3d-prototype.html` once `luffy-app/` is the single source; archive superseded root prompt/planning documents; leave `site.json`, `deploy-manifest.json` and `worker.js` alone unless hosting changes.
+
+---
+
+# Luffy 3D — v4 Audit Fixes
+
+Date: 2026-12-22.
+
+- Quality: Auto/High/Medium/Low profiles, saved in localStorage, Scenario 21 covers profiles, persistence, and Auto downgrade under CPU throttling.
+- Fixed Auto quality toast overwriting level-up and other gameplay toasts.
+- Fixed endless marine reinforcement chain; reinforcement IDs now include the caller ID.
+- Moved CI to repository root `.github/workflows/ci.yml`, Node 22, working directory `luffy-app`.
+- Ship Settings panel updates labels in place; Reduce Motion can toggle on and off; M key mute persists in audio settings.
+- Keyboard input ignores save text fields; P cannot unpause while a panel is open.
+- Bounty rank/rematch bonus now persists after reload; imported level is capped at 10.
+- Rematch/rush state resets on return to title and save reset; reduce-motion and quality reset in memory.
+- Boss slam/burst callbacks fire once per attack (state timer zero check).
+- Player damage popup uses actual HP lost for both melee hits and projectiles.
+- BossFactory uses a narrow typed host interface; Marine Vice Admiral fallback HP aligned to 620.
+- Current play suite has 21 scenarios (earlier v3 notes above describe the 19-scenario run).
+
+---
+
+# Luffy 3D — HUD CSS Sync Fix
+
+Date: 2026-12-22.
+
+- Root cause: `HUD.ts` markup was refactored to new class names (`.status-row`, `.stat-chip`, `.progress-row`, `.top-right`, `.cooldowns`, `.stage-label`, `.objective`, `.enemy-state`, `.vignette`, `.boss-name`), but `styles.css` only styled the old `.hud-top-left` / `.hud-top-right` names. The gameplay HUD stacked unstyled on desktop and mobile.
+- Added styles for the current HUD markup, including minimap, status bars, level bar, cooldowns, enemy panel, boss bar, objective, and bottom controls.
+- Added responsive HUD rules for phones and short landscape screens; updated Scenario 19 to assert the current HUD selectors stay in view with no overlaps.
+- Verified: typecheck, build, smoke, Scenario 19 (1280x720, 390x844, 844x390), and local visual check of gameplay on desktop and mobile.

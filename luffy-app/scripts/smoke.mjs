@@ -293,6 +293,45 @@ async function main() {
     if (!titleState.hasWaterPrompt) throw new Error('Water prompt missing');
     if (!titleState.hasDebug) throw new Error('Debug overlay not enabled by ?debug=1');
 
+    // Ship Settings labels must update live, and Reduce Motion must toggle both ways.
+    await evaluate(`document.querySelector('[data-settings-btn]').click(); true`);
+    await waitFor(
+      `document.querySelector('[data-panel-overlay]')?.classList.contains('visible') && !!document.querySelector('[data-panel-body] [data-reduce-motion]')`,
+      3000,
+      'settings panel',
+    );
+    await evaluate(`document.querySelector('[data-panel-body] [data-reduce-motion]').click(); true`);
+    await waitFor(
+      `document.querySelector('[data-panel-body] [data-reduce-motion]')?.textContent?.includes('ON')`,
+      2000,
+      'reduce motion ON label',
+    );
+    await evaluate(`document.querySelector('[data-panel-body] [data-reduce-motion]').click(); true`);
+    await waitFor(
+      `document.querySelector('[data-panel-body] [data-reduce-motion]')?.textContent?.includes('OFF')`,
+      2000,
+      'reduce motion OFF label',
+    );
+    await evaluate(`document.querySelector('[data-panel-body] [data-audio="muted"]').click(); true`);
+    await waitFor(
+      `document.querySelector('[data-panel-body] [data-audio="muted"]')?.textContent?.includes('OFF')`,
+      2000,
+      'muted label OFF',
+    );
+    await evaluate(`document.querySelector('[data-panel-body] [data-audio="muted"]').click(); true`);
+    await waitFor(
+      `document.querySelector('[data-panel-body] [data-audio="muted"]')?.textContent?.includes('ON')`,
+      2000,
+      'muted label ON',
+    );
+    log('settings', 'live labels and Reduce Motion toggle OK');
+    await evaluate(`document.querySelector('[data-panel-body] [data-close-panel]').click(); true`);
+    await waitFor(
+      `!document.querySelector('[data-panel-overlay]')?.classList.contains('visible')`,
+      2000,
+      'settings panel close',
+    );
+
     // Start Island 1: this plays the cold-open voyage and then loads the island.
     await evaluate(`document.querySelector('[data-play="1"]').click(); true`);
     await waitFor(

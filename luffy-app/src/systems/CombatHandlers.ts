@@ -31,7 +31,7 @@ export interface CombatHandlerHost {
   canStartArmorHint(): boolean;
   startArmorHint(): void;
   clearToastHold(): void;
-  notePlayerHit(damage: number): void;
+  notePlayerHit(damage: number, isSeastone: boolean): void;
 }
 
 /** Player action feedback: sounds, particles, gear-change toasts. */
@@ -244,7 +244,7 @@ export function createCombatCallbacks(host: CombatHandlerHost): CombatEvents {
     },
     onPlayerHit: (dmg, isSeastone) => {
       const player = host.getPlayer();
-      host.notePlayerHit(dmg);
+      host.notePlayerHit(dmg, isSeastone);
       audio.playPlayerHurt();
       host.spawnFloatingText(
         new THREE.Vector3(player.position.x, player.position.y + 0.4, player.position.z),

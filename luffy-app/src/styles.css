@@ -2225,3 +2225,478 @@ kbd {
     grid-column: 1 / -1;
   }
 }
+
+/* --------------------------------------------------------------------------
+   Gameplay HUD layout for the current HUD.ts markup.
+   Keeps the minimap and player status at top-left, enemy info at top-right,
+   and keeps every element inside the viewport on phones and desktop.
+   -------------------------------------------------------------------------- */
+.hud {
+  --hud-mm: 132px;
+  --hud-mm-top: 44px;
+  --hud-left: 16px;
+  --hud-top: 14px;
+  --hud-enemy: 220px;
+}
+
+.hud .minimap {
+  position: absolute;
+  top: var(--hud-mm-top);
+  left: var(--hud-left);
+  width: var(--hud-mm);
+  height: var(--hud-mm);
+  border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  background: rgba(2, 6, 23, 0.55);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  cursor: default;
+  z-index: 6;
+}
+
+.hud .island-tag {
+  position: absolute;
+  top: var(--hud-top);
+  left: var(--hud-left);
+  line-height: 1.2;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #fde68a;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  border-radius: 6px;
+  padding: 3px 8px;
+  z-index: 6;
+}
+
+.hud .status-row,
+.hud .progress-row,
+.hud .cooldowns {
+  position: absolute;
+  left: calc(var(--hud-left) + var(--hud-mm) + 16px);
+  width: clamp(210px, 28vw, 340px);
+  z-index: 6;
+}
+
+.hud .status-row {
+  top: var(--hud-top);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hud .stat-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  backdrop-filter: blur(6px);
+}
+
+.hud .stat-chip > span {
+  flex: 0 0 54px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #e2e8f0;
+}
+
+.hud .stat-chip.hp > span { color: #fca5a5; }
+.hud .stat-chip.stam > span { color: #86efac; }
+.hud .stat-chip.haki > span { color: #c4b5fd; }
+
+.hud .stat-chip .bar {
+  flex: 1;
+  height: 8px;
+}
+
+.hud .stat-chip.hp .bar-fill {
+  background: linear-gradient(90deg, #ef4444, #f97316);
+}
+
+.hud .stat-chip.stam .bar-fill {
+  background: linear-gradient(90deg, #22c55e, #84cc16);
+}
+
+.hud .stat-chip.haki .bar-fill {
+  background: linear-gradient(90deg, #6366f1, #a855f7);
+}
+
+.hud .progress-row {
+  top: calc(var(--hud-top) + 84px);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 6px;
+}
+
+.hud .progress-row .level-bar {
+  flex: 1 1 56px;
+  min-width: 48px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.hud .progress-row .level-bar > div {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #14b8a6, #facc15);
+  transition: width 0.16s ease-out;
+}
+
+.hud .progress-row .level-tag,
+.hud .progress-row .gear-tag,
+.hud .progress-row .arm-tag {
+  flex: 0 0 auto;
+}
+
+.hud .progress-row .gear-tag {
+  margin-left: 0;
+}
+
+.hud .cooldowns {
+  top: calc(var(--hud-top) + 114px);
+  display: flex;
+  gap: 5px;
+}
+
+.hud .cooldowns .cd {
+  position: relative;
+  flex: 1;
+  height: 20px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.hud .cooldowns .cd-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background: rgba(15, 23, 42, 0.78);
+  z-index: 1;
+}
+
+.hud .cooldowns .cd span {
+  position: relative;
+  z-index: 2;
+}
+
+.hud .top-right {
+  position: absolute;
+  top: var(--hud-top);
+  right: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.hud .top-right .ko-box {
+  padding: 4px 10px;
+}
+
+.hud .enemy-panel {
+  position: absolute;
+  top: 62px;
+  right: 16px;
+  width: var(--hud-enemy);
+  min-width: 0;
+  z-index: 6;
+}
+
+.hud .enemy-panel .enemy-name {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  margin-bottom: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud .enemy-panel .bar {
+  height: 8px;
+  margin-bottom: 6px;
+}
+
+.hud .enemy-state {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #334155;
+  color: #f8fafc;
+}
+
+.hud .enemy-state[data-state='WINDUP'] { background: #ef4444; color: #ffffff; }
+.hud .enemy-state[data-state='ATTACK'] { background: #f97316; color: #ffffff; }
+.hud .enemy-state[data-state='STAGGER'] { background: #facc15; color: #0f172a; }
+.hud .enemy-state[data-state='CHASE'] { background: #2563eb; color: #ffffff; }
+
+.hud .combo-box {
+  position: absolute;
+  top: 148px;
+  right: 16px;
+  z-index: 6;
+}
+
+.hud .boss-bar {
+  top: 162px;
+  z-index: 8;
+}
+
+.hud .boss-bar.visible {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: 'name phase' 'track track';
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.hud .boss-bar .boss-name {
+  grid-area: name;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #fed7aa;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud .boss-bar > .bar {
+  grid-area: track;
+  height: 14px;
+}
+
+.hud .boss-bar .boss-phase {
+  grid-area: phase;
+  justify-self: end;
+}
+
+.hud .stage-label {
+  position: absolute;
+  top: calc(var(--hud-mm-top) + var(--hud-mm) + 8px);
+  left: var(--hud-left);
+  width: var(--hud-mm);
+  padding: 4px 6px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 800;
+  color: #f8fafc;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  z-index: 6;
+}
+
+.hud .objective {
+  position: absolute;
+  top: calc(var(--hud-mm-top) + var(--hud-mm) + 36px);
+  left: var(--hud-left);
+  width: 150px;
+  padding: 6px 8px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  color: #fde68a;
+  background: rgba(15, 23, 42, 0.62);
+  border-radius: 8px;
+  z-index: 6;
+}
+
+.hud .vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: inset 0 0 140px 30px rgba(220, 38, 38, 0.85);
+  transition: opacity 0.12s linear;
+  z-index: 4;
+}
+
+.hud .hud-bottom {
+  max-width: calc(100vw - 24px);
+  z-index: 6;
+}
+
+.hud .hud-bottom .controls {
+  max-width: min(1060px, calc(100vw - 24px));
+  white-space: normal;
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 4px;
+  line-height: 1.5;
+  border-radius: 14px;
+  padding: 6px 12px;
+}
+
+@media (max-width: 960px), (max-height: 520px) {
+  .hud {
+    --hud-mm: 100px;
+    --hud-mm-top: 40px;
+    --hud-left: 8px;
+    --hud-top: 8px;
+    --hud-enemy: 140px;
+  }
+
+  .hud .island-tag {
+    font-size: 9px;
+    padding: 2px 6px;
+  }
+
+  .hud .status-row {
+    top: 40px;
+    gap: 3px;
+  }
+
+  .hud .progress-row {
+    top: 104px;
+    gap: 4px;
+  }
+
+  .hud .status-row,
+  .hud .progress-row,
+  .hud .cooldowns {
+    left: calc(var(--hud-left) + var(--hud-mm) + 8px);
+    width: min(360px, calc(100vw - var(--hud-left) - var(--hud-mm) - var(--hud-enemy) - 24px));
+  }
+
+  .hud .stat-chip {
+    padding: 3px 6px;
+    gap: 5px;
+  }
+
+  .hud .stat-chip > span {
+    flex-basis: 40px;
+    font-size: 8px;
+  }
+
+  .hud .stat-chip .bar {
+    height: 7px;
+  }
+
+  .hud .cooldowns {
+    top: 150px;
+    gap: 4px;
+  }
+
+  .hud .cooldowns .cd {
+    height: 18px;
+    font-size: 8px;
+  }
+
+  .hud .top-right {
+    top: 8px;
+    right: 8px;
+    gap: 4px;
+  }
+
+  .hud .top-right .ko-box {
+    padding: 3px 6px;
+    gap: 4px;
+  }
+
+  .hud .enemy-panel {
+    top: 42px;
+    right: 8px;
+    width: var(--hud-enemy);
+  }
+
+  .hud .enemy-panel .enemy-name {
+    font-size: 9px;
+    margin-bottom: 4px;
+  }
+
+  .hud .enemy-panel .bar {
+    height: 7px;
+    margin-bottom: 4px;
+  }
+
+  .hud .enemy-state {
+    font-size: 8px;
+    padding: 1px 4px;
+  }
+
+  .hud .combo-box {
+    top: 112px;
+    right: 8px;
+    padding: 3px 8px;
+    gap: 5px;
+  }
+
+  .hud .stage-label {
+    font-size: 8px;
+    padding: 3px 4px;
+  }
+
+  .hud .objective {
+    top: 184px;
+    left: 8px;
+    width: calc(100vw - 16px);
+    font-size: 8px;
+    line-height: 1.3;
+    padding: 5px 8px;
+  }
+
+  .hud .boss-bar {
+    top: 214px;
+    width: min(440px, calc(100vw - 16px));
+    padding: 7px 10px;
+    border-radius: 10px;
+  }
+
+  .hud .boss-bar .boss-name {
+    font-size: 11px;
+  }
+
+  .hud .boss-bar > .bar {
+    height: 11px;
+  }
+
+  .hud .toast {
+    top: 280px;
+  }
+}
+
+@media (max-width: 420px) {
+  .hud {
+    --hud-mm: 84px;
+    --hud-enemy: 128px;
+  }
+}
+
+@media (max-width: 340px) {
+  .hud {
+    --hud-mm: 72px;
+    --hud-enemy: 108px;
+  }
+
+  .hud .stat-chip > span {
+    flex-basis: 34px;
+    font-size: 7px;
+  }
+}

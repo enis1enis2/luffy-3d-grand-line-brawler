@@ -8,7 +8,6 @@ import { MarineOfficer } from '../entities/MarineOfficer';
 import { StormCaptain } from '../entities/StormCaptain';
 import { TidalEmperor } from '../entities/TidalEmperor';
 import type { Player } from '../entities/Player';
-import type { Game } from '../Game';
 import type { AudioSystem } from './AudioSystem';
 import type { ParticleSystem } from './ParticleSystem';
 
@@ -21,66 +20,81 @@ const BOSS_BASE_HP: Partial<Record<EnemyKind, number>> = {
   tidal_emperor: 780,
 };
 
+/** Narrow host surface needed to build boss encounters without reaching into Game privates. */
+export interface BossFactoryHost {
+  readonly scene: THREE.Scene;
+  readonly level: LevelData;
+  readonly audio: AudioSystem;
+  readonly cameraRig: CameraRig;
+  readonly particles: ParticleSystem;
+  readonly player: Player;
+  toastHold: number;
+  activeBoss: Boss | null;
+  showToast(text: string, duration: number): void;
+  awakenGear5(): void;
+  applyBossDifficulty(boss: Boss, baseHp: number): void;
+}
+
 /** Encounter construction extracted from Game.ts to keep the orchestrator smaller. */
-export function createBossForGame(host: Game, spawn: SpawnDef): Boss {
+export function createBossForGame(host: BossFactoryHost, spawn: SpawnDef): Boss {
   return new BossFactory(host).createBoss(spawn);
 }
 
 class BossFactory {
   private readonly scene: THREE.Scene;
-  private readonly host: Game;
+  private readonly host: BossFactoryHost;
 
-  constructor(host: Game) {
+  constructor(host: BossFactoryHost) {
     this.host = host;
-    this.scene = (host as unknown as { scene: THREE.Scene }).scene;
+    this.scene = host.scene;
   }
 
   private get level(): LevelData {
-    return (this.host as unknown as { level: LevelData }).level;
+    return this.host.level;
   }
 
   private get audio(): AudioSystem {
-    return (this.host as unknown as { audio: AudioSystem }).audio;
+    return this.host.audio;
   }
 
   private get cameraRig(): CameraRig {
-    return (this.host as unknown as { cameraRig: CameraRig }).cameraRig;
+    return this.host.cameraRig;
   }
 
   private get particles(): ParticleSystem {
-    return (this.host as unknown as { particles: ParticleSystem }).particles;
+    return this.host.particles;
   }
 
   private get player(): Player {
-    return (this.host as unknown as { player: Player }).player;
+    return this.host.player;
   }
 
   private showToast(text: string, duration: number): void {
-    (this.host as unknown as { showToast(text: string, duration: number): void }).showToast(text, duration);
+    this.host.showToast(text, duration);
   }
 
   private get toastHold(): number {
-    return (this.host as unknown as { toastHold: number }).toastHold;
+    return this.host.toastHold;
   }
 
   private set toastHold(value: number) {
-    (this.host as unknown as { toastHold: number }).toastHold = value;
+    this.host.toastHold = value;
   }
 
   private awakenGear5(): void {
-    (this.host as unknown as { awakenGear5(): void }).awakenGear5();
+    this.host.awakenGear5();
   }
 
   private get activeBoss(): Boss | null {
-    return (this.host as unknown as { activeBoss: Boss | null }).activeBoss;
+    return this.host.activeBoss;
   }
 
   private set activeBoss(value: Boss | null) {
-    (this.host as unknown as { activeBoss: Boss | null }).activeBoss = value;
+    this.host.activeBoss = value;
   }
 
   private applyBossDifficulty(boss: Boss, baseHp: number): void {
-    (this.host as unknown as { applyBossDifficulty(boss: Boss, baseHp: number): void }).applyBossDifficulty(boss, baseHp);
+    this.host.applyBossDifficulty(boss, baseHp);
   }
   public createBoss(spawn: SpawnDef): Boss {
     const bossSpawn = { x: spawn.x, y: Math.max(spawn.y, this.level.floorY), z: spawn.z };
@@ -187,7 +201,7 @@ class BossFactory {
           'marine_vice_admiral',
           'MARINE VICE ADMIRAL',
         );
-        this.applyBossDifficulty(officer, BOSS_BASE_HP.marine_vice_admiral ?? 660);
+        this.applyBossDifficulty(officer, BOSS_BASE_HP.marine_vice_admiral ?? 620);
         boss = officer;
         break;
       }
