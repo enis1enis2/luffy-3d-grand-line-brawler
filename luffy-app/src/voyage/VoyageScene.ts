@@ -65,6 +65,8 @@ export class VoyageScene {
   private readonly desiredPos = new THREE.Vector3();
   private readonly desiredLook = new THREE.Vector3();
   private readonly currentLook = new THREE.Vector3(0, 4, 0);
+  private readonly deckOff = new THREE.Vector3(0, 2.1, 1.8);
+  private readonly upAxis = new THREE.Vector3(0, 1, 0);
   private cameraInit = false;
   private time = 0;
   private readonly skyTarget = new THREE.Color();
@@ -373,7 +375,7 @@ export class VoyageScene {
 
     // Luffy placement
     this.luffy.visible = phase !== 'teleport';
-    const deckOff = new THREE.Vector3(0, 2.1, 1.8).applyAxisAngle(new THREE.Vector3(0, 1, 0), heading);
+    const deckOff = this.deckOff.set(0, 2.1, 1.8).applyAxisAngle(this.upAxis, heading);
     if (luffyOnShip) {
       this.luffy.position.set(shipPos.x + deckOff.x, deckOff.y, shipPos.z + deckOff.z);
       this.luffy.rotation.y = heading;

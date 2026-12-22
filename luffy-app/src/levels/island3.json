@@ -9,7 +9,7 @@
   "dock": { "position": { "x": 0, "y": 1.2, "z": 42 }, "shipStop": { "x": 0, "y": 0, "z": 50.5 }, "shipHeading": 0 },
   "camps": [
     { "id": "c1", "center": { "x": -22, "y": 1.2, "z": 20 }, "radius": 6, "enemies": [
-      { "kind": "fishman_brawler", "offset": { "x": -1.5, "z": 0 } }, { "kind": "clown_pirate", "offset": { "x": 1.5, "z": 1 } }, { "kind": "marine_grunt", "offset": { "x": 0, "z": -2 } } ] },
+      { "kind": "fishman_brawler", "offset": { "x": -1.5, "z": 0 } }, { "kind": "clown_pirate", "offset": { "x": 1.5, "z": 1 } }, { "kind": "marine_grunt", "offset": { "x": 2.5, "z": -2 } } ] },
     { "id": "c2", "center": { "x": 22, "y": 1.2, "z": 20 }, "radius": 6, "enemies": [
       { "kind": "fishman_brawler", "offset": { "x": -1, "z": 0 } }, { "kind": "cannon_crew", "offset": { "x": 2, "z": -1 } } ] },
     { "id": "c3", "center": { "x": -30, "y": 1.2, "z": 0 }, "radius": 6, "enemies": [

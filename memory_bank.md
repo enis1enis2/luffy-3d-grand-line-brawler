@@ -71,11 +71,13 @@ npm run test:perf
   - `HUD.ts`: route nodes cached (`routeClearedEls`, `routeTargetEl`, `routeShipEl`); no per-frame DOM rebuild; minimap crosshair fixed (`size - pad, size / 2`).
   - `MoveCatalog.ts`: finisher input labels fixed to `V (G2/G3/G4/G5)`.
   - `SaveStore.ts`: `importSave()` version check (>SAVE_VERSION rejected), `migrateProgress()` reconciliation of level/xpIntoLevel from xpTotal, `emptyAdventureLog()` default, removed unused `MAX_LEVEL` import.
-- **Batch 3 (remaining, not yet applied):**
-  - island spawn/obstacle overlaps (check island JSONs for enemies inside pillars/platforms)
-  - `AudioSystem.ts`: musicTimer / dispose setTimeouts
-  - `VoyageScene.ts`/`OceanSurface.ts`: clone disposal & per-frame Vector3 allocations
-  - `ArenaBuilder.ts`: lights/group, gate rotation, dead code
-  - `testHooks.ts`: `setLevel()` loop
-  - `perf-bench.mjs`: Windows flag
-  - `freebuff-sites-build/`: sync generated assets
+- **Batch 3 (audio/disposal/misc): COMPLETE + VERIFIED**
+  - Island spawn/obstacle overlaps: `island3.json` camp c1 marine_grunt moved from offset `(0, -2)` (inside pillar p1 at -22,18) to `(2.5, -2)` — clear of pillar, still on platform. All other islands verified clear.
+  - `AudioSystem.ts`: `musicTimer` properly cleared in `dispose()` and `setMusicFast()`; `setTimeout` calls are short-lived one-shot sound schedulers — no leak, no change needed.
+  - `VoyageScene.ts`: removed per-frame `new THREE.Vector3()` allocation in `updateVisuals()` (deckOff axis) — cached as `deckOff`/`upAxis` fields.
+  - `OceanSurface.ts`: `foamMat.clone()` materials disposed via `disposeObject3D`; no per-frame Vector3 allocations — no change needed.
+  - `ArenaBuilder.ts`: lighting reset on remount, `dispose()` complete, gate rotation is cosmetic-only (collision axis-aligned) — no change needed.
+  - `testHooks.ts` `setLevel()`: O(max 10) loop, trivial — no change needed.
+  - `perf-bench.mjs`: `--use-angle=d3d11` made Windows-only (`os.platform() === 'win32'`), safe on Linux/macOS.
+  - `freebuff-sites-build/`: sync is a documented manual 3-step publish process (`luffy-app/README.md:60-68`), no code change needed.
+  - Verified: `npm run typecheck` PASS, `npm run build` PASS, `npm run test:smoke` PASS (0 console errors), `npm run test:play -- --only=14` PASS.
