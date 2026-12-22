@@ -34,3 +34,40 @@ jobs:
         run: npm run test:smoke
         env:
           BROWSER_PATH: /usr/bin/google-chrome
+
+  play:
+    name: Full play test (21 scenarios)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    needs: verify
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Play test
+        run: npm run test:play
+        env:
+          BROWSER_PATH: /usr/bin/google-chrome
+
+      - name: Upload test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-test-artifacts
+          path: test-artifacts/
+          retention-days: 7
