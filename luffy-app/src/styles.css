@@ -654,6 +654,53 @@ kbd {
   filter: grayscale(0.8);
 }
 
+/* Camera cluster below the stick: rotate left / right + center reset. */
+.touch-cam {
+  position: absolute;
+  left: var(--pad);
+  bottom: calc(var(--bottom) + var(--stick) + var(--gap));
+  display: flex;
+  gap: var(--gap);
+  pointer-events: auto;
+}
+
+.t-cam {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 900;
+  background: rgba(15, 23, 42, 0.65);
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  color: #fff;
+}
+
+.t-cam:active {
+  transform: scale(0.94);
+}
+
+.t-cam-reset {
+  background: rgba(250, 204, 21, 0.15);
+  border-color: #facc15;
+  color: #facc15;
+}
+
+/* Finisher + mute action buttons. */
+.t-finisher {
+  background: rgba(139, 92, 246, 0.82);
+  font-size: 10px;
+}
+
+.t-mute {
+  background: rgba(51, 65, 85, 0.9);
+  font-size: 10px;
+}
+
+.t-mute[data-muted='1'] {
+  background: rgba(220, 38, 38, 0.78);
+  border-color: #f87171;
+}
+
 /* PISTOL spans 2 columns; BAZK and GATL share the last row so ARM and STNC fit without adding a row. */
 .t-pistol {
   grid-column: 1 / span 2;
@@ -2699,4 +2746,499 @@ kbd {
     flex-basis: 34px;
     font-size: 7px;
   }
+}
+
+/* --------------------------------------------------------------------------
+   FATİH Project / Vestel SmartBoard (Turkish public school IWB) support.
+   Large-format IR multi-touch displays at 1080p and 4K UHD, classroom
+   viewing distance, no hover, no pressure, passive stylus + finger.
+   -------------------------------------------------------------------------- */
+
+/* Prevent browser zoom, text selection, and scroll bounce on the app surface. */
+#app,
+canvas,
+.touch-controls,
+.touch-stick,
+.touch-knob,
+.t-btn,
+.t-gear,
+.mini-btn,
+.menu-card button,
+.end-card button,
+.diff-btn,
+.btn-primary,
+.btn-secondary,
+.btn-ghost {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Classroom breakpoint: 1080p Full HD displays. */
+@media (min-width: 1080px) and (min-height: 720px) {
+  :root {
+    --classroom-scale: 1.35;
+  }
+
+  /* Enlarged joystick and action buttons for finger/passive-pen taps. */
+  .touch-controls {
+    --pad: 24px;
+    --bottom: max(28px, env(safe-area-inset-bottom));
+    --stick: 170px;
+    --knob: 72px;
+    --btn-sm: 72px;
+    --btn-md: 92px;
+    --pistol-h: 72px;
+    --gap: 12px;
+    --gear: 64px;
+    --gear-gap: 12px;
+    --btn-font: 14px;
+    --gear-font: 15px;
+  }
+
+  /* Larger, more legible HUD typography at arm's length. */
+  .hud {
+    --hud-mm: 190px;
+    --hud-mm-top: 28px;
+    --hud-left: 24px;
+    --hud-top: 22px;
+    --hud-enemy: 320px;
+  }
+
+  .hud .minimap {
+    width: var(--hud-mm);
+    height: var(--hud-mm);
+    border-width: 3px;
+  }
+
+  .hud .island-tag,
+  .hud .enemy-panel .enemy-name,
+  .hud .stat-chip > span,
+  .hud .cooldowns .cd,
+  .hud .enemy-state,
+  .hud .stage-label,
+  .hud .objective {
+    font-size: clamp(13px, 1.4vw, 18px) !important;
+  }
+
+  .hud .stat-chip .bar {
+    height: 12px;
+  }
+
+  .hud .cooldowns .cd {
+    height: 28px;
+    font-size: 13px;
+  }
+
+  .hud .enemy-panel .bar {
+    height: 12px;
+    margin-bottom: 10px;
+  }
+
+  .hud .boss-bar {
+    top: 26px;
+    width: min(620px, 55vw);
+    padding: 14px 18px;
+    border-width: 3px;
+  }
+
+  .hud .boss-bar .boss-name {
+    font-size: 17px;
+  }
+
+  .hud .boss-bar > .bar {
+    height: 18px;
+  }
+
+  .hud .boss-phase {
+    font-size: 13px;
+    padding: 3px 8px;
+  }
+
+  .hud .combo-box {
+    top: 210px;
+    right: 24px;
+    padding: 8px 16px;
+    gap: 10px;
+    border-width: 3px;
+  }
+
+  .hud .combo-rank {
+    font-size: 26px;
+  }
+
+  .hud .combo-count {
+    font-size: 16px;
+  }
+
+  .hud .toast {
+    font-size: clamp(24px, 2.5vw, 32px);
+    padding: 12px 24px;
+    border-width: 3px;
+    border-radius: 16px;
+  }
+
+  .mini-btn {
+    padding: 6px 12px;
+    font-size: 13px;
+    border-width: 2px;
+    border-radius: 8px;
+  }
+
+  .menu-card {
+    padding: 40px 48px;
+    min-width: 420px;
+    border-width: 3px;
+    border-radius: 22px;
+  }
+
+  .menu-card h1 {
+    font-size: 48px;
+  }
+
+  .menu-card h2 {
+    font-size: 36px;
+  }
+
+  .menu-card button {
+    padding: 16px 28px;
+    font-size: 18px;
+    border-radius: 12px;
+  }
+
+  .end-card {
+    padding: 40px 52px;
+    min-width: 400px;
+    border-width: 3px;
+    border-radius: 20px;
+  }
+
+  .end-card h2 {
+    font-size: 40px;
+  }
+
+  .end-card p {
+    font-size: 18px;
+  }
+
+  .end-card button {
+    padding: 14px 30px;
+    font-size: 18px;
+    border-radius: 12px;
+  }
+
+  .wanted-poster {
+    padding: 14px 34px 16px;
+    border-width: 5px;
+    border-radius: 6px;
+    min-width: 320px;
+  }
+
+  .wanted-head {
+    font-size: 40px;
+  }
+
+  .wanted-name {
+    font-size: 15px;
+  }
+
+  .wanted-bust {
+    font-size: 60px;
+  }
+
+  .wanted-bounty {
+    font-size: 28px;
+  }
+
+  .water-prompt {
+    padding: 20px 26px;
+    border-width: 3px;
+    border-radius: 18px;
+  }
+
+  .water-prompt button {
+    padding: 12px 20px;
+    font-size: 15px;
+    border-radius: 11px;
+  }
+
+  .water-title {
+    font-size: 18px;
+  }
+
+  .water-timer {
+    font-size: 15px;
+  }
+
+  .water-timer span {
+    font-size: 24px;
+  }
+
+  .debug-overlay {
+    font-size: 13px;
+    padding: 10px 14px;
+    max-width: min(560px, 70vw);
+  }
+
+  /* Hide keyboard-only hints on touch/coarse-pointer classrooms; the touch
+     overlay provides the same actions. Kept visible for mouse/keyboard users. */
+  @media (pointer: coarse) {
+    .hud-bottom {
+      display: none !important;
+    }
+  }
+}
+
+/* Classroom breakpoint: 4K UHD displays. */
+@media (min-width: 2160px) and (min-height: 1440px) {
+  :root {
+    --classroom-scale: 1.7;
+  }
+
+  .touch-controls {
+    --pad: 32px;
+    --bottom: max(36px, env(safe-area-inset-bottom));
+    --stick: 210px;
+    --knob: 92px;
+    --btn-sm: 92px;
+    --btn-md: 116px;
+    --pistol-h: 92px;
+    --gap: 16px;
+    --gear: 80px;
+    --gear-gap: 16px;
+    --btn-font: 18px;
+    --gear-font: 19px;
+  }
+
+  .hud {
+    --hud-mm: 240px;
+    --hud-mm-top: 36px;
+    --hud-left: 32px;
+    --hud-top: 30px;
+    --hud-enemy: 400px;
+  }
+
+  .hud .minimap {
+    width: var(--hud-mm);
+    height: var(--hud-mm);
+    border-width: 4px;
+  }
+
+  .hud .island-tag,
+  .hud .enemy-panel .enemy-name,
+  .hud .stat-chip > span,
+  .hud .cooldowns .cd,
+  .hud .enemy-state,
+  .hud .stage-label,
+  .hud .objective {
+    font-size: clamp(16px, 1.8vw, 24px) !important;
+  }
+
+  .hud .stat-chip .bar {
+    height: 14px;
+  }
+
+  .hud .cooldowns .cd {
+    height: 34px;
+    font-size: 16px;
+  }
+
+  .hud .enemy-panel .bar {
+    height: 14px;
+    margin-bottom: 12px;
+  }
+
+  .hud .boss-bar {
+    top: 34px;
+    width: min(800px, 60vw);
+    padding: 18px 24px;
+    border-width: 4px;
+  }
+
+  .hud .boss-bar .boss-name {
+    font-size: 22px;
+  }
+
+  .hud .boss-bar > .bar {
+    height: 22px;
+  }
+
+  .hud .boss-phase {
+    font-size: 16px;
+    padding: 4px 10px;
+  }
+
+  .hud .combo-box {
+    top: 280px;
+    right: 32px;
+    padding: 10px 20px;
+    gap: 12px;
+    border-width: 4px;
+  }
+
+  .hud .combo-rank {
+    font-size: 34px;
+  }
+
+  .hud .combo-count {
+    font-size: 20px;
+  }
+
+  .hud .toast {
+    font-size: clamp(30px, 3vw, 42px);
+    padding: 16px 32px;
+    border-width: 4px;
+    border-radius: 20px;
+  }
+
+  .mini-btn {
+    padding: 8px 16px;
+    font-size: 16px;
+    border-width: 2px;
+    border-radius: 10px;
+  }
+
+  .menu-card {
+    padding: 52px 64px;
+    min-width: 520px;
+    border-width: 4px;
+    border-radius: 28px;
+  }
+
+  .menu-card h1 {
+    font-size: 60px;
+  }
+
+  .menu-card h2 {
+    font-size: 46px;
+  }
+
+  .menu-card button {
+    padding: 20px 36px;
+    font-size: 22px;
+    border-radius: 16px;
+  }
+
+  .end-card {
+    padding: 52px 68px;
+    min-width: 500px;
+    border-width: 4px;
+    border-radius: 26px;
+  }
+
+  .end-card h2 {
+    font-size: 52px;
+  }
+
+  .end-card p {
+    font-size: 22px;
+  }
+
+  .end-card button {
+    padding: 18px 40px;
+    font-size: 22px;
+    border-radius: 16px;
+  }
+
+  .wanted-poster {
+    padding: 18px 44px 20px;
+    border-width: 6px;
+    border-radius: 8px;
+    min-width: 400px;
+  }
+
+  .wanted-head {
+    font-size: 52px;
+  }
+
+  .wanted-name {
+    font-size: 18px;
+  }
+
+  .wanted-bust {
+    font-size: 76px;
+  }
+
+  .wanted-bounty {
+    font-size: 36px;
+  }
+
+  .water-prompt {
+    padding: 26px 34px;
+    border-width: 4px;
+    border-radius: 22px;
+  }
+
+  .water-prompt button {
+    padding: 16px 26px;
+    font-size: 18px;
+    border-radius: 14px;
+  }
+
+  .water-title {
+    font-size: 22px;
+  }
+
+  .water-timer {
+    font-size: 18px;
+  }
+
+  .water-timer span {
+    font-size: 30px;
+  }
+
+  .debug-overlay {
+    font-size: 16px;
+    padding: 14px 18px;
+    max-width: min(720px, 75vw);
+  }
+
+  @media (pointer: coarse) {
+    .hud-bottom {
+      display: none !important;
+    }
+  }
+}
+
+/* Reduced motion for low-end OPS units: disable expensive CSS animations. */
+[data-reduce-motion='1'] .edge-arrow,
+.hud[data-reduce-motion='1'] .edge-arrow,
+[data-reduce-motion='1'] .gear-tag.pulse,
+.combo-rank.rank-up {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* High-contrast focus/active feedback for passive stylus taps (no hover). */
+.t-btn:active,
+.t-gear:active,
+.mini-btn:active,
+.menu-card button:active,
+.end-card button:active,
+.diff-btn:active {
+  transform: scale(0.94);
+  filter: brightness(1.2);
+}
+
+.t-btn,
+.t-gear,
+.mini-btn {
+  /* Larger visual feedback area so a finger/passive pen tap registers clearly. */
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Reduce expensive backdrop-filter blurs on low-end integrated graphics when
+   reduce-motion is enabled (helps Core i3 / HDD OPS units at 4K). */
+.hud[data-reduce-motion='1'] .hud-top-left,
+.hud[data-reduce-motion='1'] .ko-box,
+.hud[data-reduce-motion='1'] .enemy-panel,
+.hud[data-reduce-motion='1'] .controls,
+.hud[data-reduce-motion='1'] .boss-bar,
+.hud[data-reduce-motion='1'] .end-card,
+.hud[data-reduce-motion='1'] .menu-card,
+.hud[data-reduce-motion='1'] .minimap-wrap,
+.hud[data-reduce-motion='1'] .water-prompt {
+  backdrop-filter: none !important;
+  background: rgba(15, 23, 42, 0.85) !important;
 }

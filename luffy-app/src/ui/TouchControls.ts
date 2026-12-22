@@ -13,7 +13,13 @@ export interface TouchActions {
   onBalloon: () => void;
   onStance: () => void;
   onGear: (gear: GearLevel) => void;
+  onCameraRotate: (dir: 'left' | 'right') => void;
+  onCameraReset: () => void;
+  onFinisher: () => void;
+  onMute: () => void;
 }
+
+type StickPointer = 'stick' | 'action';
 
 export class TouchControls {
   public readonly root: HTMLElement;
@@ -23,7 +29,9 @@ export class TouchControls {
 
   private readonly stickBase: HTMLElement;
   private readonly stickKnob: HTMLElement;
-  private activeTouchId: number | null = null;
+  // pointerId -> 'stick' | 'action'. Supports simultaneous stick + action
+  // touches (10+ simultaneous pointers on IR multi-touch boards).
+  private readonly activePointers = new Map<number, StickPointer>();
   private stickCenterX = 0;
   private stickCenterY = 0;
   private readonly maxRadius = 42;
@@ -38,6 +46,13 @@ export class TouchControls {
     this.root.innerHTML = `
       <div class="touch-stick" data-stick>
         <div class="touch-knob" data-knob></div>
+      </div>
+
+      <!-- Camera cluster: rotate left / right + center reset (below stick on coarse screens). -->
+      <div class="touch-cam">
+        <button type="button" class="t-btn t-cam" data-cam="left">CAM L</button>
+        <button type="button" class="t-btn t-cam" data-cam="right">CAM R</button>
+        <button type="button" class="t-btn t-cam t-cam-reset" data-cam="reset">CENTER</button>
       </div>
 
       <div class="touch-right">
@@ -61,6 +76,8 @@ export class TouchControls {
           <button type="button" class="t-btn t-atk t-pistol" data-act="pistol">PISTOL</button>
           <button type="button" class="t-btn t-md t-atk" data-act="bazooka">BAZK</button>
           <button type="button" class="t-btn t-md t-atk" data-act="gatling">GATL</button>
+          <button type="button" class="t-btn t-md t-finisher" data-act="finisher">FIN</button>
+          <button type="button" class="t-btn t-md t-mute" data-act="mute">MUTE</button>
         </div>
       </div>
     `;
@@ -74,36 +91,50 @@ export class TouchControls {
       window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window;
     this.setVisible(isTouch);
 
-    // Virtual joystick events
-    this.stickBase.addEventListener('touchstart', this.onStickStart, {
-      passive: false,
-      signal: this.abort.signal,
-    });
-    window.addEventListener('touchmove', this.onStickMove, {
-      passive: false,
-      signal: this.abort.signal,
-    });
-    window.addEventListener('touchend', this.onStickEnd, { signal: this.abort.signal });
-    window.addEventListener('touchcancel', this.onStickEnd, { signal: this.abort.signal });
+    // Virtual joystick pointer events (unified Pointer Events).
+    this.stickBase.addEventListener(
+      'pointerdown',
+      this.onStickStart,
+      { passive: false, signal: this.abort.signal },
+    );
+    window.addEventListener(
+      'pointermove',
+      this.onStickMove,
+      { passive: false, signal: this.abort.signal },
+    );
+    window.addEventListener(
+      'pointerup',
+      this.onStickEnd,
+      { signal: this.abort.signal },
+    );
+    window.addEventListener(
+      'pointercancel',
+      this.onStickEnd,
+      { signal: this.abort.signal },
+    );
 
-    // Action button bindings
+    // Action button bindings — pointerdown covers touch/pen/mouse; mousedown
+    // is kept as a fallback for programmatic MouseEvent dispatch (tests) and
+    // browsers that synthesize mouse events without pointer events.
+    let lastPressTime = 0;
     const bind = (selector: string, fn: () => void) => {
       const btn = this.root.querySelector(selector);
       if (!btn) return;
+      const handler = (e: Event) => {
+        const now = performance.now();
+        if (now - lastPressTime < 50) return;
+        lastPressTime = now;
+        e.preventDefault();
+        fn();
+      };
       btn.addEventListener(
-        'touchstart',
-        (e) => {
-          e.preventDefault();
-          fn();
-        },
+        'pointerdown',
+        handler,
         { passive: false, signal: this.abort.signal },
       );
       btn.addEventListener(
         'mousedown',
-        (e) => {
-          e.preventDefault();
-          fn();
-        },
+        handler,
         { signal: this.abort.signal },
       );
     };
@@ -120,10 +151,42 @@ export class TouchControls {
       lock: actions.onLock,
       balloon: actions.onBalloon,
       stance: actions.onStance,
+      finisher: actions.onFinisher,
+      mute: actions.onMute,
     };
     for (const [key, fn] of Object.entries(actionByKey)) {
       bind(`[data-act="${key}"]`, fn);
     }
+
+    // Camera rotate / reset buttons (bind separately since they take an arg).
+    const bindCam = (selector: string, dir: 'left' | 'right' | 'reset'): void => {
+      const btn = this.root.querySelector(selector);
+      if (!btn) return;
+      const handler = (e: Event) => {
+        const now = performance.now();
+        if (now - lastPressTime < 50) return;
+        lastPressTime = now;
+        e.preventDefault();
+        if (dir === 'reset') {
+          actions.onCameraReset();
+        } else {
+          actions.onCameraRotate(dir);
+        }
+      };
+      btn.addEventListener(
+        'pointerdown',
+        handler,
+        { passive: false, signal: this.abort.signal },
+      );
+      btn.addEventListener(
+        'mousedown',
+        handler,
+        { signal: this.abort.signal },
+      );
+    };
+    bindCam('[data-cam="left"]', 'left');
+    bindCam('[data-cam="right"]', 'right');
+    bindCam('[data-cam="reset"]', 'reset');
 
     for (const g of [1, 2, 3, 4, 5] as GearLevel[]) {
       bind(`[data-gear="${g}"]`, () => actions.onGear(g));
@@ -149,6 +212,7 @@ export class TouchControls {
     this.setVisible(false);
     this.abort.abort();
     this.root.remove();
+    this.activePointers.clear();
   }
 
   public setArmamentState(active: boolean): void {
@@ -177,40 +241,35 @@ export class TouchControls {
     }
   }
 
-  private onStickStart = (e: TouchEvent): void => {
+  public setMuteState(muted: boolean): void {
+    const btn = this.root.querySelector('[data-act="mute"]') as HTMLElement;
+    if (!btn) return;
+    btn.dataset.muted = muted ? '1' : '0';
+  }
+
+  private onStickStart = (e: PointerEvent): void => {
     e.preventDefault();
-    if (this.activeTouchId !== null) return;
-    const t = e.changedTouches[0];
-    this.activeTouchId = t.identifier;
+    // Only one pointer drives the stick at a time.
+    if ([...this.activePointers.values()].includes('stick')) return;
+    this.activePointers.set(e.pointerId, 'stick');
     const rect = this.stickBase.getBoundingClientRect();
     this.stickCenterX = rect.left + rect.width / 2;
     this.stickCenterY = rect.top + rect.height / 2;
-    this.updateStick(t.clientX, t.clientY);
+    this.updateStick(e.clientX, e.clientY);
   };
 
-  private onStickMove = (e: TouchEvent): void => {
-    if (this.activeTouchId === null) return;
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      const t = e.changedTouches[i];
-      if (t.identifier === this.activeTouchId) {
-        e.preventDefault();
-        this.updateStick(t.clientX, t.clientY);
-        break;
-      }
-    }
+  private onStickMove = (e: PointerEvent): void => {
+    if (this.activePointers.get(e.pointerId) !== 'stick') return;
+    e.preventDefault();
+    this.updateStick(e.clientX, e.clientY);
   };
 
-  private onStickEnd = (e: TouchEvent): void => {
-    if (this.activeTouchId === null) return;
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      if (e.changedTouches[i].identifier === this.activeTouchId) {
-        this.activeTouchId = null;
-        this.moveX = 0;
-        this.moveY = 0;
-        this.stickKnob.style.transform = 'translate(-50%, -50%)';
-        break;
-      }
-    }
+  private onStickEnd = (e: PointerEvent): void => {
+    if (this.activePointers.get(e.pointerId) !== 'stick') return;
+    this.activePointers.delete(e.pointerId);
+    this.moveX = 0;
+    this.moveY = 0;
+    this.stickKnob.style.transform = 'translate(-50%, -50%)';
   };
 
   private updateStick(clientX: number, clientY: number): void {

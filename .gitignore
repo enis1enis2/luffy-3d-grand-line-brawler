@@ -12,3 +12,4 @@ luffy-app/.vite/
 # Generated hosting assets (do not hand-edit; rebuild from luffy-app/)
 freebuff-sites-build/
 archive/
+/freebuff-sites-build/

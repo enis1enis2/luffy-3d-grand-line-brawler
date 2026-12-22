@@ -122,3 +122,36 @@ Every ID H1–H7, M1–M11, L1–L7, and DEAD-CODE/DEDUP was inspected directly 
 - **Verification after Phase 1**: `npm run typecheck` PASS; `npm run build` PASS; `npm run test:smoke` PASS (0 console errors); `npm run test:play -- --only=3/7/14` PASS (group alert/leash return, gears, water rescue).
 
 **Deferred (low risk / cosmetic / manual):** H7 freebuff-sites-build sync (manual 3-step publish per `luffy-app/README.md`), L6 ArenaBuilder lights-to-group (cosmetic, collision is axis-aligned).
+
+## FATİH Project / Vestel SmartBoard Support (2026-12-22)
+
+First-class support for Turkish public school interactive whiteboards (65"–86" IR multi-touch, 1080p/4K UHD, Pardus ETAP Linux / Windows, Core i3 + 4 GB RAM baseline).
+
+### Changes
+
+- **`src/styles.css`** — Classroom breakpoints at `min-width: 1080px` (1080p) and `min-width: 2160px` (4K UHD):
+  - `touch-action: none` + `user-select: none` on `#app`, `canvas`, `.touch-controls`, `.t-btn`, `.t-gear`, `.mini-btn`, menu/end buttons.
+  - Enlarged hit targets: stick 170px (1080p) / 210px (4K), knob 72px / 92px, action buttons 72–116px, gear buttons 64–80px — all ≥44px minimum tap target.
+  - Scalable typography via `clamp()` for HUD labels, buttons, toasts, posters, water prompt.
+  - Keyboard-only hint bar (`.hud-bottom`) hidden on `pointer: coarse` devices; touch overlay provides the same actions.
+  - Reduced-motion disables `backdrop-filter` blurs and CSS animations on low-end integrated graphics.
+  - `:active` feedback scaling for passive stylus taps (no hover state).
+- **`src/core/InputManager.ts`** — Unified Pointer Events (`pointerdown`/`pointermove`/`pointerup`/`pointercancel`/`pointerleave`) with `pointerId` multi-pointer tracking in a `Map`. Supports 10+ simultaneous touches without stuck states. `getPointer(pointerId)` / `getActivePointers()` expose pointer state. Existing mouse/keyboard listeners retained.
+- **`src/ui/TouchControls.ts`** — Migrated from `TouchEvent` to Pointer Events. `activePointers` map (`pointerId` → `'stick' | 'action'`) allows simultaneous stick + action touches. Action buttons bind both `pointerdown` and `mousedown` (with 50ms debounce) for test/browser compatibility.
+- **`src/Game.ts`**:
+  - `touch-action: none`, `user-select: none`, `-webkit-user-select: none` on the WebGL canvas.
+  - `visibilitychange` listener pauses/resumes `GameLoop` when the tab/window is hidden (saves CPU on long classroom sessions).
+  - `applyRendererResolution()` caps DPR at 1.5 on 4K UHD screens (`screen.width >= 2160 || screen.height >= 1440`) to protect integrated Core i3 fill-rate.
+- **`src/voyage/OceanSurface.ts`** — Vertex grid reduced from 56×56 to 28×28 on low quality; `computeVertexNormals()` skipped on low quality.
+- **`luffy-app/index.html`** — Viewport meta: `user-scalable=no`, `maximum-scale=1.0`, `viewport-fit=cover`; `theme-color`; `mobile-web-app-capable` / `apple-mobile-web-app-capable`; `lang="tr"`. `index.html` lang changed `en` → `tr`.
+- **`freebuff-sites-build/assets/`** — Rebuilt and synced from `luffy-app/dist/` (new JS/CSS asset hashes).
+
+### Verification
+- `npm run typecheck` — PASS
+- `npm run build` — PASS
+- `npm run test:smoke` — PASS (0 console errors; touch Armament toggle OK)
+
+### Open issues / remaining
+- Full 21-scenario play test not yet re-run after FATİH changes (prior run was PASS before this branch).
+- Pardus ETAP (Linux) / Windows fullscreen & kiosk behavior verified only via viewport meta + `user-scalable=no`; no physical IWB available for testing.
+- `freebuff-sites-build/assets/` still contains stale `index-mitFDNE2.js` / `index-DGCPtkLn.css` (unreferenced, harmless).

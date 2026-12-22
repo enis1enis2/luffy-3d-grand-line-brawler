@@ -283,6 +283,7 @@ export class Game {
   private readonly tmpVecA = new THREE.Vector3();
   private disposed = false;
   private finalReturnTimer: number | null = null;
+  private visibilityHidden = false;
 
   private readonly handleCanvasMouseDown = (): void => {
     this.audio.unlock();
@@ -322,6 +323,11 @@ export class Game {
     this.applyRendererResolution();
     this.renderer.shadowMap.enabled = QUALITY_PROFILES[this.qualityEffective].shadows;
     container.appendChild(this.renderer.domElement);
+    // IR multi-touch surfaces: prevent browser zoom, text selection, and
+    // scroll/bounce gestures on the game canvas.
+    this.renderer.domElement.style.touchAction = 'none';
+    this.renderer.domElement.style.userSelect = 'none';
+    this.renderer.domElement.style.webkitUserSelect = 'none';
 
     this.scene = new THREE.Scene();
     this.cameraRig = new CameraRig(window.innerWidth / window.innerHeight);
@@ -410,6 +416,15 @@ export class Game {
       onBalloon: () => { this.audio.unlock(); this.touchQueue.balloon = true; },
       onStance: () => { this.audio.unlock(); this.touchQueue.stance = true; },
       onGear: (g) => { this.audio.unlock(); this.touchQueue.gear = g; },
+      onCameraRotate: (dir) => { this.cameraRig.rotateYaw(dir === 'left' ? -0.4 : 0.4); },
+      onCameraReset: () => { this.cameraRig.resetYaw(); },
+      onFinisher: () => { this.audio.unlock(); this.triggerSignatureFinisher(); },
+      onMute: () => {
+        this.audioSettings = { ...this.audioSettings, muted: !this.audioSettings.muted };
+        this.audio.setMuted(this.audioSettings.muted);
+        saveAudioSettings(this.audioSettings);
+        this.showToast(this.audioSettings.muted ? 'MASTER SOUND OFF' : 'MASTER SOUND ON', 0.8);
+      },
     });
 
     this.hud = new HUD(container, {
@@ -454,11 +469,21 @@ export class Game {
     this.loop = new GameLoop(this.fixedUpdate, this.render);
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('pagehide', this.handlePageHide);
+    window.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.loop.start();
   }
 
   private readonly handlePageHide = (): void => {
     this.dispose();
+  };
+
+  private readonly handleVisibilityChange = (): void => {
+    this.visibilityHidden = document.hidden;
+    if (this.visibilityHidden) {
+      this.loop.stop();
+    } else if (!this.disposed) {
+      this.loop.start();
+    }
   };
 
   /** Stop the loop, remove listeners, and release DOM and GPU resources. */
@@ -472,6 +497,7 @@ export class Game {
     this.loop.stop();
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('pagehide', this.handlePageHide);
+    window.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.renderer.domElement.removeEventListener('mousedown', this.handleCanvasMouseDown);
     this.renderer.domElement.removeEventListener('click', this.handleCanvasClick);
     document.exitPointerLock?.();
@@ -503,7 +529,17 @@ export class Game {
 
   private applyRendererResolution(): void {
     const profile = QUALITY_PROFILES[this.qualityEffective];
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.pixelRatioCap));
+    let dpr = Math.min(window.devicePixelRatio || 1, profile.pixelRatioCap);
+    // On 4K UHD displays, cap DPR at 1.5 so integrated Core i3 graphics are not
+    // overwhelmed by fill-rate on a 3840x2160 canvas.
+    if (
+      window.devicePixelRatio &&
+      window.devicePixelRatio > 1.5 &&
+      (window.screen.width >= 2160 || window.screen.height >= 1440)
+    ) {
+      dpr = Math.min(dpr, 1.5);
+    }
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
 
@@ -2204,6 +2240,7 @@ export class Game {
     );
     this.touch.setArmamentState(this.player.armamentActive);
     this.touch.setStanceState(this.player.gear === 4);
+    this.touch.setMuteState(this.audioSettings.muted);
 
     const campsTotal = this.level.camps?.length ?? 0;
     const campsCleared = countClearedCamps(this.enemies, this.level);

@@ -14,10 +14,14 @@ export class OceanSurface {
   private readonly basePositions: Float32Array;
   private readonly foamGeo = new THREE.SphereGeometry(1, 8, 6);
   private readonly quality: QualityLevel;
+  private readonly skipNormals: boolean;
 
   constructor(scene: THREE.Scene, quality: QualityLevel = 'high') {
     this.quality = quality;
-    const geo = new THREE.PlaneGeometry(520, 520, 56, 56);
+    this.skipNormals = quality === 'low';
+    // Lower vertex grid on low quality to spare integrated Core i3 graphics.
+    const grid = quality === 'low' ? 28 : 56;
+    const geo = new THREE.PlaneGeometry(520, 520, grid, grid);
     geo.rotateX(-Math.PI / 2);
     this.basePositions = (geo.attributes.position.array as Float32Array).slice();
     this.material = new THREE.MeshStandardMaterial({
@@ -81,8 +85,11 @@ export class OceanSurface {
         pos.setY(i, y);
       }
       pos.needsUpdate = true;
-      // Normals are recomputed for lighting only when waves move.
-      this.mesh.geometry.computeVertexNormals();
+      // Normals are recomputed for lighting only when waves move. Skipped on low
+      // quality to spare integrated graphics.
+      if (!this.skipNormals) {
+        this.mesh.geometry.computeVertexNormals();
+      }
     }
 
     // Ship wake foam trailing behind the ship

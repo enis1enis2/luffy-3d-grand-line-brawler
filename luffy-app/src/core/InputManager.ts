@@ -9,8 +9,11 @@ export class InputManager {
   private isDragging = false;
   private lastPointerX = 0;
   private lastPointerY = 0;
+  // Multi-pointer tracking keyed by pointerId for IR multi-touch (10+ points).
+  private readonly activePointers = new Map<number, { x: number; y: number }>();
   private element: HTMLElement;
   private onPointerLockChange?: (locked: boolean) => void;
+  private readonly abort = new AbortController();
 
   constructor(element: HTMLElement, onPointerLockChange?: (locked: boolean) => void) {
     this.element = element;
@@ -24,6 +27,35 @@ export class InputManager {
     document.addEventListener('pointerlockchange', this.handlePointerLockChange);
     this.element.addEventListener('mousedown', this.handleMouseDown);
     this.element.addEventListener('contextmenu', this.handleContextMenu);
+
+    // Unified Pointer Events for touch / pen / mouse on IR multi-touch surfaces.
+    // touch-action: none is set on the canvas in Game.ts so the browser does not
+    // scroll/zoom/select; we still call preventDefault() to be safe.
+    this.element.addEventListener(
+      'pointerdown',
+      this.handlePointerDown,
+      { passive: false, signal: this.abort.signal },
+    );
+    window.addEventListener(
+      'pointermove',
+      this.handlePointerMove,
+      { passive: false, signal: this.abort.signal },
+    );
+    window.addEventListener(
+      'pointerup',
+      this.handlePointerUp,
+      { signal: this.abort.signal },
+    );
+    window.addEventListener(
+      'pointercancel',
+      this.handlePointerCancel,
+      { signal: this.abort.signal },
+    );
+    window.addEventListener(
+      'pointerleave',
+      this.handlePointerCancel,
+      { signal: this.abort.signal },
+    );
   }
 
   public requestPointerLock(): void {
@@ -60,6 +92,16 @@ export class InputManager {
     return out;
   }
 
+  /** Returns the most recent pointer position for a given pointerId, or null. */
+  public getPointer(pointerId: number): { x: number; y: number } | null {
+    return this.activePointers.get(pointerId) ?? null;
+  }
+
+  /** Returns all active pointers (useful for multi-touch gesture tracking). */
+  public getActivePointers(): Map<number, { x: number; y: number }> {
+    return this.activePointers;
+  }
+
   public consumeLeftClick(): boolean {
     const v = this.leftClickQueued;
     this.leftClickQueued = false;
@@ -85,6 +127,13 @@ export class InputManager {
     document.removeEventListener('pointerlockchange', this.handlePointerLockChange);
     this.element.removeEventListener('mousedown', this.handleMouseDown);
     this.element.removeEventListener('contextmenu', this.handleContextMenu);
+    this.element.removeEventListener('pointerdown', this.handlePointerDown);
+    window.removeEventListener('pointermove', this.handlePointerMove);
+    window.removeEventListener('pointerup', this.handlePointerUp);
+    window.removeEventListener('pointercancel', this.handlePointerCancel);
+    window.removeEventListener('pointerleave', this.handlePointerCancel);
+    this.abort.abort();
+    this.activePointers.clear();
   }
 
   private isTypingTarget(target: EventTarget | null): boolean {
@@ -98,7 +147,6 @@ export class InputManager {
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
-    // Let text fields receive normal typing and editing keys; keep Escape for closing panels.
     if (this.isTypingTarget(e.target) && e.code !== 'Escape') return;
     if (
       e.code === 'Space' ||
@@ -148,6 +196,46 @@ export class InputManager {
     }
   };
 
+  private handlePointerDown = (e: PointerEvent): void => {
+    e.preventDefault();
+    this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (e.button === 0) {
+      this.leftClickQueued = true;
+      this.isDragging = true;
+      this.lastPointerX = e.clientX;
+      this.lastPointerY = e.clientY;
+    } else if (e.button === 2) {
+      this.rightClickQueued = true;
+    }
+  };
+
+  private handlePointerMove = (e: PointerEvent): void => {
+    e.preventDefault();
+    this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.isPointerLocked) {
+      this.mouseDeltaX += e.movementX;
+      this.mouseDeltaY += e.movementY;
+    } else if (this.isDragging && e.pointerId === this.activePointers.size - 1) {
+      // Drag-orbit: use the first pressed pointer for delta.
+      this.mouseDeltaX += e.clientX - this.lastPointerX;
+      this.mouseDeltaY += e.clientY - this.lastPointerY;
+      this.lastPointerX = e.clientX;
+      this.lastPointerY = e.clientY;
+    }
+  };
+
+  private handlePointerUp = (e: PointerEvent): void => {
+    this.activePointers.delete(e.pointerId);
+    if (e.button === 0) {
+      this.isDragging = false;
+    }
+  };
+
+  private handlePointerCancel = (e: PointerEvent): void => {
+    this.activePointers.delete(e.pointerId);
+    this.isDragging = false;
+  };
+
   private handlePointerLockChange = (): void => {
     this.isPointerLocked = document.pointerLockElement === this.element;
     this.onPointerLockChange?.(this.isPointerLocked);
@@ -161,5 +249,6 @@ export class InputManager {
     this.keys.clear();
     this.justPressedKeys.clear();
     this.isDragging = false;
+    this.activePointers.clear();
   };
 }

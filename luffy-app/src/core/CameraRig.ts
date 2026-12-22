@@ -58,6 +58,14 @@ export class CameraRig {
     );
   }
 
+  public rotateYaw(delta: number): void {
+    this.yaw += delta;
+  }
+
+  public resetYaw(): void {
+    this.yaw = 0;
+  }
+
   public triggerShake(intensity: number, duration: number): void {
     if (this.reduceMotion) return;
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
