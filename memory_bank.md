@@ -134,8 +134,10 @@ npm run test:smoke  # PASS — boot, title, HUD, cold-open voyage, Islands 1-6,
 
 ## Git Status
 - `git init` performed at workspace root
-- No commits yet
-- `.gitignore` covers: `node_modules/`, `dist/`, `luffy-app/node_modules/`, `luffy-app/dist/`, `luffy-app/test-artifacts/`, `.freebuff/`, `archive/`, `*.local`, `.luffy-cache/`
+- Committed: `30a1c0d` (root-commit) — 78 files, 22,555 insertions
+  - All audit fixes applied
+  - `.gitignore` covers node_modules/, dist/, test-artifacts/, .freebuff/, archive/
+  - `memory_bank.md` included in commit, `*.local`, `.luffy-cache/`
 
 ## Pending Work
 1. **Scenario 3 investigation**: Identify why `c6_reinforcement_0_marine_grunt` oscillates ALERTED/CHASE every tick. `forceState('ALERTED')` callers audited: `EnemyStateMachine.update()` (IDLE→ALERTED only), `Enemy.wake()` (dormant only), `Enemy.alert()` (IDLE only, with cooldown), `Enemy.receiveHit()` (IDLE/dormant only). None explain CHASE→ALERTED.
