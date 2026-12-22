@@ -12,9 +12,11 @@ export class OceanSurface {
   private readonly wakeFoam: THREE.Mesh[] = [];
   private readonly shoreFoam: THREE.Mesh[] = [];
   private readonly basePositions: Float32Array;
+  private readonly posAttr: THREE.BufferAttribute;
   private readonly foamGeo = new THREE.SphereGeometry(1, 8, 6);
   private readonly quality: QualityLevel;
   private readonly skipNormals: boolean;
+  private normalFrame = 0;
 
   constructor(scene: THREE.Scene, quality: QualityLevel = 'high') {
     this.quality = quality;
@@ -24,6 +26,7 @@ export class OceanSurface {
     const geo = new THREE.PlaneGeometry(520, 520, grid, grid);
     geo.rotateX(-Math.PI / 2);
     this.basePositions = (geo.attributes.position.array as Float32Array).slice();
+    this.posAttr = geo.attributes.position as THREE.BufferAttribute;
     this.material = new THREE.MeshStandardMaterial({
       color: '#0e7490',
       roughness: 0.22,
@@ -74,8 +77,9 @@ export class OceanSurface {
     reduceMotion: boolean,
   ): void {
     if (!reduceMotion && this.quality !== 'low') {
-      const pos = this.mesh.geometry.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < pos.count; i++) {
+      const pos = this.posAttr;
+      const count = pos.count;
+      for (let i = 0; i < count; i++) {
         const x = this.basePositions[i * 3];
         const z = this.basePositions[i * 3 + 2];
         const y =
@@ -85,10 +89,15 @@ export class OceanSurface {
         pos.setY(i, y);
       }
       pos.needsUpdate = true;
-      // Normals are recomputed for lighting only when waves move. Skipped on low
-      // quality to spare integrated graphics.
-      if (!this.skipNormals) {
+      // Normals are recomputed for lighting only when waves move.
+      // High: every frame. Medium: every 2nd frame. Low: never.
+      if (!this.skipNormals && this.quality === 'high') {
         this.mesh.geometry.computeVertexNormals();
+      } else if (!this.skipNormals && this.quality === 'medium') {
+        this.normalFrame = (this.normalFrame + 1) % 2;
+        if (this.normalFrame === 0) {
+          this.mesh.geometry.computeVertexNormals();
+        }
       }
     }
 
