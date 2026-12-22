@@ -1,0 +1,118 @@
+import * as THREE from 'three';
+import { disposeObject3D } from '../systems/Dispose';
+import type { QualityLevel } from '../systems/Quality';
+
+/**
+ * Procedural ocean plane with animated vertex waves, shore foam, and a ship wake.
+ */
+export class OceanSurface {
+  public readonly group = new THREE.Group();
+  public readonly mesh: THREE.Mesh;
+  private readonly material: THREE.MeshStandardMaterial;
+  private readonly wakeFoam: THREE.Mesh[] = [];
+  private readonly shoreFoam: THREE.Mesh[] = [];
+  private readonly basePositions: Float32Array;
+  private readonly foamGeo = new THREE.SphereGeometry(1, 8, 6);
+  private readonly quality: QualityLevel;
+
+  constructor(scene: THREE.Scene, quality: QualityLevel = 'high') {
+    this.quality = quality;
+    const geo = new THREE.PlaneGeometry(520, 520, 56, 56);
+    geo.rotateX(-Math.PI / 2);
+    this.basePositions = (geo.attributes.position.array as Float32Array).slice();
+    this.material = new THREE.MeshStandardMaterial({
+      color: '#0e7490',
+      roughness: 0.22,
+      metalness: 0.15,
+    });
+    this.mesh = new THREE.Mesh(geo, this.material);
+    this.mesh.position.y = 0;
+    this.mesh.receiveShadow = true;
+    this.group.add(this.mesh);
+
+    const foamMat = new THREE.MeshBasicMaterial({
+      color: '#f8fafc',
+      transparent: true,
+      opacity: 0.75,
+    });
+    const wakeCount = quality === 'high' ? 12 : quality === 'medium' ? 6 : 3;
+    const shoreCount = quality === 'high' ? 28 : quality === 'medium' ? 14 : 6;
+    for (let i = 0; i < wakeCount; i++) {
+      const puff = new THREE.Mesh(this.foamGeo, foamMat.clone());
+      puff.scale.set(1.7, 0.25, 1.1);
+      puff.visible = false;
+      this.wakeFoam.push(puff);
+      this.group.add(puff);
+    }
+    for (let i = 0; i < shoreCount; i++) {
+      const a = (i / shoreCount) * Math.PI * 2;
+      const r = 44 + Math.sin(a * 5) * 1.6;
+      const puff = new THREE.Mesh(this.foamGeo, foamMat.clone());
+      puff.position.set(Math.cos(a) * r, 0.08, Math.sin(a) * r);
+      puff.scale.set(2.6, 0.16, 1.3);
+      puff.rotation.y = -a;
+      this.shoreFoam.push(puff);
+      this.group.add(puff);
+    }
+
+    scene.add(this.group);
+  }
+
+  public setThemeColors(oceanHex: string): void {
+    this.material.color.set(oceanHex);
+  }
+
+  public update(
+    time: number,
+    shipPos: THREE.Vector3,
+    shipHeading: number,
+    speed: number,
+    reduceMotion: boolean,
+  ): void {
+    if (!reduceMotion && this.quality !== 'low') {
+      const pos = this.mesh.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const x = this.basePositions[i * 3];
+        const z = this.basePositions[i * 3 + 2];
+        const y =
+          Math.sin(x * 0.075 + time * 1.15) * 0.34 +
+          Math.sin(z * 0.095 + time * 1.6) * 0.24 +
+          Math.sin((x + z) * 0.04 + time * 0.8) * 0.18;
+        pos.setY(i, y);
+      }
+      pos.needsUpdate = true;
+      // Normals are recomputed for lighting only when waves move.
+      this.mesh.geometry.computeVertexNormals();
+    }
+
+    // Ship wake foam trailing behind the ship
+    const dirX = Math.sin(shipHeading);
+    const dirZ = Math.cos(shipHeading);
+    const activeWake = Math.max(0, Math.min(1, speed / 8));
+    this.wakeFoam.forEach((puff, i) => {
+      puff.visible = activeWake > 0.05;
+      if (!puff.visible) return;
+      const spread = ((i % 2) * 2 - 1) * (0.6 + i * 0.09);
+      const behind = 4.2 + i * 1.15;
+      puff.position.set(
+        shipPos.x - dirX * behind - dirZ * spread,
+        0.18 + Math.sin(time * 3 + i) * 0.04,
+        shipPos.z - dirZ * behind + dirX * spread,
+      );
+      const s = (1.0 + i * 0.09) * activeWake;
+      puff.scale.set(s * 1.5, 0.22, s * 0.95);
+      const mat = puff.material as THREE.MeshBasicMaterial;
+      mat.opacity = Math.max(0.05, 0.72 * (1 - i / 14)) * activeWake;
+    });
+
+    // Shore foam breathing
+    this.shoreFoam.forEach((puff, i) => {
+      const w = 1 + Math.sin(time * 1.8 + i * 0.7) * 0.12;
+      puff.scale.set(2.6 * w, 0.15, 1.3 * w);
+    });
+  }
+
+  public dispose(): void {
+    disposeObject3D(this.group);
+  }
+}

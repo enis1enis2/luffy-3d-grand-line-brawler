@@ -1,0 +1,42 @@
+{
+  "name": "Island 1 — Village Dock",
+  "theme": "dock",
+  "size": 100,
+  "arenaRadius": 50,
+  "floorY": 0,
+  "hazard": "none",
+  "playerSpawn": { "x": 0, "y": 0, "z": 42 },
+  "dock": { "position": { "x": 0, "y": 0, "z": 44 }, "shipStop": { "x": 0, "y": 0, "z": 50.5 }, "shipHeading": 0 },
+  "camps": [
+    { "id": "c1", "center": { "x": -26, "y": 0, "z": 22 }, "radius": 6, "enemies": [
+      { "kind": "marine_grunt", "offset": { "x": -1.5, "z": 0.5 } }, { "kind": "marine_grunt", "offset": { "x": 1.5, "z": -0.5 } }, { "kind": "clown_pirate", "offset": { "x": 0, "z": -2 } } ] },
+    { "id": "c2", "center": { "x": 26, "y": 0, "z": 22 }, "radius": 6, "enemies": [
+      { "kind": "marine_grunt", "offset": { "x": -1.5, "z": 0 } }, { "kind": "clown_pirate", "offset": { "x": 1.5, "z": 1 } } ] },
+    { "id": "c3", "center": { "x": -32, "y": 0, "z": 2 }, "radius": 6, "enemies": [
+      { "kind": "marine_grunt", "offset": { "x": -1, "z": -1 } }, { "kind": "shield_guard", "offset": { "x": 2, "z": 1 } } ] },
+    { "id": "c4", "center": { "x": 32, "y": 0, "z": 2 }, "radius": 6, "enemies": [
+      { "kind": "clown_pirate", "offset": { "x": -1.5, "z": 1 } }, { "kind": "marine_grunt", "offset": { "x": 1.5, "z": -1 } }, { "kind": "shield_guard", "offset": { "x": 0, "z": 2 } } ] },
+    { "id": "c5", "center": { "x": -24, "y": 0, "z": -16 }, "radius": 6, "enemies": [
+      { "kind": "marine_grunt", "offset": { "x": -1.5, "z": 0 } }, { "kind": "clown_pirate", "offset": { "x": 1.5, "z": 1 } }, { "kind": "shield_guard", "offset": { "x": 0, "z": -2 } } ] },
+    { "id": "c6", "center": { "x": 24, "y": 0, "z": -16 }, "radius": 6, "enemies": [
+      { "kind": "marine_grunt", "offset": { "x": -1, "z": 1 } }, { "kind": "clown_pirate", "offset": { "x": 2, "z": -1 } } ] },
+    { "id": "c7", "center": { "x": -28, "y": 0, "z": -30 }, "radius": 6, "enemies": [
+      { "kind": "shield_guard", "offset": { "x": -1, "z": 0 } }, { "kind": "marine_grunt", "offset": { "x": 2, "z": 0 } } ] },
+    { "id": "c8", "center": { "x": 28, "y": 0, "z": -30 }, "radius": 6, "enemies": [
+      { "kind": "clown_pirate", "offset": { "x": -1.5, "z": 0 } }, { "kind": "marine_grunt", "offset": { "x": 1.5, "z": 0 } } ] }
+  ],
+  "bossArena": {
+    "center": { "x": 0, "z": -30 }, "triggerRadius": 13,
+    "gate": { "x": 0, "z": -14, "width": 9, "rotation": 0 },
+    "boss": { "kind": "captain_brute", "offset": { "x": 0, "z": -3 } }
+  },
+  "obstacles": [
+    { "id": "p1", "x": -26, "y": 0, "z": 18, "width": 1.2, "height": 4.2, "depth": 1.2, "kind": "pillar" },
+    { "id": "p2", "x": 26, "y": 0, "z": 18, "width": 1.2, "height": 4.2, "depth": 1.2, "kind": "pillar" },
+    { "id": "p3", "x": -32, "y": 0, "z": -2, "width": 1.2, "height": 4.4, "depth": 1.2, "kind": "pillar" },
+    { "id": "p4", "x": 32, "y": 0, "z": -2, "width": 1.2, "height": 4.4, "depth": 1.2, "kind": "pillar" },
+    { "id": "p5", "x": -6, "y": 0, "z": -30, "width": 1.4, "height": 5.0, "depth": 1.4, "kind": "pillar" },
+    { "id": "p6", "x": 6, "y": 0, "z": -30, "width": 1.4, "height": 5.0, "depth": 1.4, "kind": "pillar" }
+  ],
+  "enemySpawns": []
+}

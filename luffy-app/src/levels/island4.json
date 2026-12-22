@@ -1,0 +1,43 @@
+{
+  "name": "Island 4 — Sky Ruins",
+  "theme": "sky",
+  "size": 100,
+  "arenaRadius": 50,
+  "floorY": 0,
+  "hazard": "none",
+  "playerSpawn": { "x": 0, "y": 0, "z": 42 },
+  "dock": { "position": { "x": 0, "y": 0, "z": 44 }, "shipStop": { "x": 0, "y": 0, "z": 50.5 }, "shipHeading": 0 },
+  "camps": [
+    { "id": "c1", "center": { "x": -26, "y": 0, "z": 24 }, "radius": 6, "enemies": [
+      { "kind": "marine_grunt", "offset": { "x": -1.5, "z": 0 } }, { "kind": "blade_assassin", "offset": { "x": 1.5, "z": 1 } } ] },
+    { "id": "c2", "center": { "x": 26, "y": 0, "z": 24 }, "radius": 6, "enemies": [
+      { "kind": "blade_assassin", "offset": { "x": -1.5, "z": 0 } }, { "kind": "clown_pirate", "offset": { "x": 1.5, "z": 0 } }, { "kind": "shield_guard", "offset": { "x": 0, "z": -2 } } ] },
+    { "id": "c3", "center": { "x": -32, "y": 0, "z": 6 }, "radius": 6, "enemies": [
+      { "kind": "seastone_hunter", "offset": { "x": -1, "z": 0 } }, { "kind": "blade_assassin", "offset": { "x": 2, "z": 0 } } ] },
+    { "id": "c4", "center": { "x": 32, "y": 0, "z": 6 }, "radius": 6, "enemies": [
+      { "kind": "seastone_hunter", "offset": { "x": 1, "z": 0 } }, { "kind": "marine_grunt", "offset": { "x": -2, "z": 0 } }, { "kind": "blade_assassin", "offset": { "x": 0, "z": 2 } } ] },
+    { "id": "c5", "center": { "x": -22, "y": 0, "z": -14 }, "radius": 6, "enemies": [
+      { "kind": "blade_assassin", "offset": { "x": -1.5, "z": 0 } }, { "kind": "seastone_hunter", "offset": { "x": 1.5, "z": 1 } }, { "kind": "clown_pirate", "offset": { "x": 0, "z": -2 } } ] },
+    { "id": "c6", "center": { "x": 22, "y": 0, "z": -14 }, "radius": 6, "enemies": [
+      { "kind": "blade_assassin", "offset": { "x": -1, "z": 0 } }, { "kind": "shield_guard", "offset": { "x": 2, "z": 0 } } ] },
+    { "id": "c7", "center": { "x": -28, "y": 0, "z": -30 }, "radius": 6, "enemies": [
+      { "kind": "seastone_hunter", "offset": { "x": -1, "z": 0 } }, { "kind": "blade_assassin", "offset": { "x": 2, "z": 0 } } ] },
+    { "id": "c8", "center": { "x": 28, "y": 0, "z": -30 }, "radius": 6, "enemies": [
+      { "kind": "blade_assassin", "offset": { "x": -1.5, "z": 0 } }, { "kind": "marine_grunt", "offset": { "x": 1.5, "z": 0 } } ] }
+  ],
+  "bossArena": {
+    "center": { "x": 0, "z": -30 }, "triggerRadius": 13,
+    "gate": { "x": 0, "z": -14, "width": 9, "rotation": 0 },
+    "boss": { "kind": "marine_vice_admiral", "offset": { "x": 0, "z": -3 } }
+  },
+  "obstacles": [
+    { "id": "p1", "x": -26, "y": 0, "z": 20, "width": 1.3, "height": 4.6, "depth": 1.3, "kind": "pillar" },
+    { "id": "p2", "x": 26, "y": 0, "z": 20, "width": 1.3, "height": 4.6, "depth": 1.3, "kind": "pillar" },
+    { "id": "p3", "x": -32, "y": 0, "z": 2, "width": 1.3, "height": 4.8, "depth": 1.3, "kind": "pillar" },
+    { "id": "p4", "x": 32, "y": 0, "z": 2, "width": 1.3, "height": 4.8, "depth": 1.3, "kind": "pillar" },
+    { "id": "p5", "x": -6, "y": 0, "z": -30, "width": 1.4, "height": 5.2, "depth": 1.4, "kind": "pillar" },
+    { "id": "p6", "x": 6, "y": 0, "z": -30, "width": 1.4, "height": 5.2, "depth": 1.4, "kind": "pillar" },
+    { "id": "plat1", "x": -26, "y": 0, "z": 20, "width": 5, "height": 1.4, "depth": 5, "kind": "platform", "walkable": true }
+  ],
+  "enemySpawns": []
+}
