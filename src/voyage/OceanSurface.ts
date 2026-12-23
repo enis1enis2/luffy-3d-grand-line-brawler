@@ -130,5 +130,7 @@ export class OceanSurface {
 
   public dispose(): void {
     disposeObject3D(this.group);
+    this.foamGeo.dispose();
+    this.material.dispose();
   }
 }

@@ -23,7 +23,7 @@ import { Projectile } from './entities/Projectile';
 import { SeastoneHunter } from './entities/SeastoneHunter';
 import { ShieldGuard } from './entities/ShieldGuard';
 import { TidalEmperor } from './entities/TidalEmperor';
-import { buildArena, isLandAt, setArenaShadowQuality, type ArenaBuildResult } from './levels/ArenaBuilder';
+import { buildArena, isSafeGroundAt, setArenaShadowQuality, type ArenaBuildResult } from './levels/ArenaBuilder';
 import island1Raw from './levels/island1.json';
 import island2Raw from './levels/island2.json';
 import island3Raw from './levels/island3.json';
@@ -147,6 +147,23 @@ function emptyTouchQueue(): TouchQueue {
   };
 }
 
+/** Clear a queue in place so the fixed step does not allocate a new object every tick. */
+function resetTouchQueue(q: TouchQueue): TouchQueue {
+  q.pistol = false;
+  q.gatling = false;
+  q.bazooka = false;
+  q.jump = false;
+  q.dash = false;
+  q.haki = false;
+  q.armament = false;
+  q.rocket = false;
+  q.lock = false;
+  q.balloon = false;
+  q.stance = false;
+  q.gear = 0;
+  return q;
+}
+
 const ISLAND_DATA: Record<IslandId, LevelData> = {
   1: island1Raw as LevelData,
   2: island2Raw as LevelData,
@@ -168,7 +185,6 @@ interface FloatingWorldText {
 }
 
 export class Game {
-  private readonly container: HTMLElement;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly cameraRig: CameraRig;
@@ -212,7 +228,6 @@ export class Game {
   private xpIntoLevel = 0;
   private xpNeed = xpForLevel(1);
   private bounty = STARTING_BOUNTY;
-  private islandStartXpTotal = 0;
   private islandStartBounty = STARTING_BOUNTY;
   private xpGainedThisIsland = 0;
   private bestScore = 0;
@@ -258,6 +273,8 @@ export class Game {
   private comboCount = 0;
   private comboTimer = 0;
   private readonly floatingTexts: FloatingWorldText[] = [];
+  private readonly overheadBarPool: OverheadBarItem[] = [];
+  private readonly floatingTextPool: FloatingTextItem[] = [];
 
   // Water hazard (Devil Fruit weakness)
   private waterActive = false;
@@ -274,6 +291,7 @@ export class Game {
 
   // Queued touch actions, consumed once per fixed step
   private touchQueue: TouchQueue = emptyTouchQueue();
+  private touchQueueSpare: TouchQueue = emptyTouchQueue();
 
   private readonly tmpForward = new THREE.Vector3();
   private readonly tmpRight = new THREE.Vector3();
@@ -297,7 +315,6 @@ export class Game {
   };
 
   constructor(container: HTMLElement) {
-    this.container = container;
     this.level = ISLAND_DATA[1];
 
     this.bestScore = loadBestScore();
@@ -316,7 +333,7 @@ export class Game {
     this.xpNeed = progress.xpNeed;
     this.bounty = progress.bounty;
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: this.qualityEffective !== 'low', powerPreference: 'high-performance' });
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
@@ -332,7 +349,7 @@ export class Game {
     this.scene = new THREE.Scene();
     this.cameraRig = new CameraRig(window.innerWidth / window.innerHeight);
     this.cameraRig.setReduceMotion(this.reduceMotion);
-    this.arena = buildArena(this.scene, this.level);
+    this.arena = buildArena(this.scene, this.level, this.qualityEffective);
     this.activeObstacles = this.level.obstacles;
 
     this.audio = new AudioSystem();
@@ -446,7 +463,6 @@ export class Game {
       onImportSave: (text) => this.importSaveText(text),
       onResetSave: () => this.resetSave(),
       onBriefingContinue: () => this.startBriefedIsland(),
-      onNewsContinue: () => this.continueAfterNews(),
       onStartRematch: (island, rush) => this.startRematch(island, rush),
       onOpenWanted: () => this.openWanted(),
     });
@@ -484,6 +500,7 @@ export class Game {
     } else if (!this.disposed) {
       this.loop.start();
     }
+    this.audio.setPageHidden(this.visibilityHidden);
   };
 
   /** Stop the loop, remove listeners, and release DOM and GPU resources. */
@@ -619,6 +636,7 @@ export class Game {
       powerLevel: this.powerLevel,
       xpNeed: this.xpNeed,
       bounty: this.bounty,
+      bossGear5Awakened: this.bossGear5Awakened,
     });
   }
 
@@ -653,10 +671,6 @@ export class Game {
     if (this.panel === 'briefing') {
       this.panel = null;
       this.pendingBriefingIsland = null;
-      return;
-    }
-    if (this.panel === 'news') {
-      this.continueAfterNews();
       return;
     }
     this.panel = null;
@@ -703,6 +717,7 @@ export class Game {
     this.xpIntoLevel = data.progress.xpIntoLevel;
     this.xpNeed = data.progress.xpNeed;
     this.bounty = data.progress.bounty;
+    this.bossGear5Awakened = data.progress.bossGear5Awakened;
     this.clearedIslands = data.clearedIslands;
     this.bestScore = data.bestScore;
     this.reduceMotion = data.reduceMotion;
@@ -718,6 +733,7 @@ export class Game {
     this.applyQualityProfile();
     this.player.applyPowerLevel(this.powerLevel);
     this.player.setMaxUnlockedGear(getMaxUnlockedGear(this.powerLevel, this.bossGear5Awakened));
+    this.player.gear5Awakened = this.bossGear5Awakened && this.powerLevel < 8;
     this.setSaveText(exportSave());
     this.showToast('SAVE IMPORTED', 1.2);
   }
@@ -730,6 +746,7 @@ export class Game {
     this.xpIntoLevel = 0;
     this.xpNeed = xpForLevel(1);
     this.bounty = STARTING_BOUNTY;
+    this.bossGear5Awakened = false;
     this.clearedIslands = [];
     this.bestScore = 0;
     this.adventureLog = emptyAdventureLog();
@@ -809,18 +826,7 @@ export class Game {
       island,
       title: `${lore.routeName.toUpperCase()} — DEN DEN MUSHI BRIEFING`,
       message: `${lore.briefing} ${lore.threatDetail}`,
-      bounty: this.bounty,
-      bountyGain: 0,
-      koCount: 0,
-      bestKo: this.bestScore,
-      xpGain: 0,
     };
-  }
-
-  private continueAfterNews(): void {
-    this.panel = null;
-    this.storyCard = null;
-    if (this.voyage.active) this.voyage.finish();
   }
 
   private startRematch(island: IslandId, rush: boolean): void {
@@ -991,10 +997,9 @@ export class Game {
     this.haki.reset();
     this.drainInputQueues();
 
-    this.arena = buildArena(this.scene, this.level);
+    this.arena = buildArena(this.scene, this.level, this.qualityEffective);
     this.activeObstacles = this.level.obstacles;
 
-    this.bossGear5Awakened = false;
     this.armorHintTimer = 0;
     this.lockedEnemy = null;
     this.activeBoss = null;
@@ -1014,13 +1019,13 @@ export class Game {
     this.player.reset(this.level.playerSpawn);
     this.player.applyPowerLevel(this.powerLevel);
     this.player.setMaxUnlockedGear(getMaxUnlockedGear(this.powerLevel, this.bossGear5Awakened));
+    this.player.gear5Awakened = this.bossGear5Awakened && this.powerLevel < 8;
     this.lastSafeGround.copy(this.player.position);
     this.touchQueue = emptyTouchQueue();
     this.koCount = 0;
     this.comboCount = 0;
     this.comboTimer = 0;
     this.xpGainedThisIsland = 0;
-    this.islandStartXpTotal = this.xpTotal;
     this.islandStartBounty = this.bounty;
     this.campClearedAnnounced.clear();
     this.alertedBroadcast = new WeakMap();
@@ -1216,9 +1221,8 @@ export class Game {
     boss.dormant = true;
     boss.willpower = Infinity;
     if (hard) {
-      // Tempo cap: at most 1.25x faster windup/recovery (multipliers >= 0.8).
-      boss.sm.config.recoverDuration *= 0.8;
-      boss.sm.config.windupDuration *= 0.8;
+      // Tempo cap: at most 1.25x faster windup/recovery; kept across respawns.
+      boss.applyTempoScale(0.8);
     }
   }
 
@@ -1266,9 +1270,8 @@ export class Game {
     if (this.difficulty === 'hard') {
       enemy.maxHp = Math.round(enemy.maxHp * 1.35);
       enemy.hp = enemy.maxHp;
-      // Tempo cap: no faster than 1.25x.
-      enemy.sm.config.recoverDuration *= 0.8;
-      enemy.sm.config.windupDuration *= 0.8;
+      // Tempo cap: no faster than 1.25x; kept across respawns.
+      enemy.applyTempoScale(0.8);
     }
     return enemy;
   }
@@ -1333,7 +1336,6 @@ export class Game {
     this.xpIntoLevel += gain;
     this.xpGainedThisIsland += gain;
     this.bounty = bountyForXp(this.xpTotal);
-    this.islandStartXpTotal = Math.max(this.islandStartXpTotal, 0);
 
     this.audio.playKo();
     this.spawnFloatingText(enemy.position, enemy.height + 0.9, 'K.O.!', '#fde047', 1.0);
@@ -1660,14 +1662,14 @@ export class Game {
     if (this.level.hazard === 'water') {
       return this.player.position.y > this.level.floorY + 0.5;
     }
-    return isLandAt(this.player.position.x, this.player.position.z, this.level);
+    return isSafeGroundAt(this.player.position.x, this.player.position.z, this.level);
   }
 
   private isOverWater(): boolean {
     if (this.level.hazard === 'water') {
       return this.player.position.y <= this.level.floorY + 0.12;
     }
-    if (isLandAt(this.player.position.x, this.player.position.z, this.level)) return false;
+    if (isSafeGroundAt(this.player.position.x, this.player.position.z, this.level)) return false;
     return this.player.position.y <= this.level.floorY + 0.35 && this.player.velocity.y <= 1;
   }
 
@@ -1718,7 +1720,8 @@ export class Game {
   private fixedUpdate = (dt: number): void => {
     this.simTime += dt;
     const touchQueue = this.touchQueue;
-    this.touchQueue = emptyTouchQueue();
+    this.touchQueue = resetTouchQueue(this.touchQueueSpare);
+    this.touchQueueSpare = touchQueue;
 
     // Voyage mode owns the whole step until the director finishes.
     if (this.screen === 'VOYAGE') {
@@ -2039,7 +2042,8 @@ export class Game {
     // Cove islands require enemies to stay on walkable platforms.
     const requirePlatforms = this.level.hazard === 'water';
     for (const enemy of this.enemies) {
-      const nearWaterEdge = this.level.hazard === 'water' || this.level.theme === 'storm';
+      const nearWaterEdge =
+        this.level.hazard === 'water' || this.level.theme === 'storm' || this.level.theme === 'final';
       if (enemy.kind === 'fishman_brawler' || enemy.kind === 'fishman_captain') {
         enemy.damageMult = nearWaterEdge && enemy.alive ? 1.25 : 1;
       }
@@ -2189,7 +2193,8 @@ export class Game {
     }
 
     // Project overhead HP bars
-    const overheadBars: OverheadBarItem[] = [];
+    this.overheadBarPool.length = 0;
+    const overheadBars = this.overheadBarPool;
     if (this.screen === 'PLAYING') {
       const p = { x: 0, y: 0, onScreen: false };
       for (const e of this.enemies) {
@@ -2211,7 +2216,8 @@ export class Game {
     }
 
     // Project floating damage/XP texts with a little bounce
-    const floatingTexts: FloatingTextItem[] = [];
+    this.floatingTextPool.length = 0;
+    const floatingTexts = this.floatingTextPool;
     if (this.screen === 'PLAYING') {
       const p = { x: 0, y: 0, onScreen: false };
       this.floatingTexts.forEach((f, index) => {
@@ -2282,7 +2288,7 @@ export class Game {
         screen: this.screen,
         panel: this.panel,
         storyCard: this.storyCard,
-        rematch: this.buildWantedRematch(),
+        rematch: this.panel === 'wanted' ? this.buildWantedRematch() : null,
         adventureLog: this.adventureLog,
         audioSettings: this.audioSettings,
         difficulty: this.difficulty,
@@ -2357,6 +2363,5 @@ export class Game {
           })),
       });
     }
-    void this.container;
   };
 }

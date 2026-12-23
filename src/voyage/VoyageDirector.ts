@@ -84,6 +84,21 @@ export class VoyageDirector {
   private visualPhase: VoyageVisualPhase = 'teleport';
   private _active = false;
   private _finished = false;
+  // Cached DOM nodes so the voyage update does not query the DOM every tick.
+  private fadeEl: HTMLElement | null = null;
+  private swirlEl: HTMLElement | null = null;
+  private fistEl: HTMLElement | null = null;
+  private hatEl: HTMLElement | null = null;
+  private needleEl: HTMLElement | null = null;
+  private titleEl: HTMLElement | null = null;
+  private skipEl: HTMLElement | null = null;
+  private skipFillEl: HTMLElement | null = null;
+  private victoryTitleEl: HTMLElement | null = null;
+  private victoryNewsEl: HTMLElement | null = null;
+  private victoryStatsEl: HTMLElement | null = null;
+  private victoryBountyEl: HTMLElement | null = null;
+  private victoryGainEl: HTMLElement | null = null;
+  private islandNameEl: HTMLElement | null = null;
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -221,36 +236,51 @@ export class VoyageDirector {
     `;
     this.container.appendChild(el);
     this.overlay = el;
+    this.fadeEl = el.querySelector('[data-voyage-fade]');
+    this.swirlEl = el.querySelector('[data-teleport-swirl]');
+    this.fistEl = el.querySelector('[data-teleport-fist]');
+    this.hatEl = el.querySelector('[data-teleport-hat]');
+    this.needleEl = el.querySelector('[data-log-needle]');
+    this.titleEl = el.querySelector('[data-voyage-title]');
+    this.skipEl = el.querySelector('[data-voyage-skip]');
+    this.skipFillEl = el.querySelector('[data-skip-fill]');
+    this.victoryTitleEl = el.querySelector('[data-victory-title]');
+    this.victoryNewsEl = el.querySelector('[data-victory-news]');
+    this.victoryStatsEl = el.querySelector('[data-victory-stats]');
+    this.victoryBountyEl = el.querySelector('[data-victory-bounty]');
+    this.victoryGainEl = el.querySelector('[data-victory-gain]');
+    this.islandNameEl = el.querySelector('[data-voyage-island]');
   }
 
   private populateVictoryCard(): void {
     const opts = this.options;
-    const overlay = this.overlay;
-    if (!opts || !overlay) return;
+    if (!opts || !this.overlay) return;
     const v = opts.victory;
     if (v) {
-      const titleEl = overlay.querySelector('[data-victory-title]') as HTMLElement;
-      titleEl.textContent = v.island === 6 ? 'FINAL ISLAND CLEAR!' : `ISLAND ${v.island} CLEAR!`;
+      if (this.victoryTitleEl) {
+        this.victoryTitleEl.textContent =
+          v.island === 6 ? 'FINAL ISLAND CLEAR!' : `ISLAND ${v.island} CLEAR!`;
+      }
       const bold = (text: string): HTMLElement => {
         const el = document.createElement('b');
         el.textContent = text;
         return el;
       };
-      const newsEl = overlay.querySelector('[data-victory-news]') as HTMLElement;
-      newsEl.textContent = ISLAND_LORE[v.island].news;
-      const statsEl = overlay.querySelector('[data-victory-stats]') as HTMLElement;
-      statsEl.replaceChildren(
-        document.createTextNode('K.O. '),
-        bold(String(v.koCount)),
-        document.createTextNode(' · Best K.O. '),
-        bold(String(v.bestKo)),
-        document.createTextNode(' · XP gained '),
-        bold(`+${v.xpGain}`),
-      );
-      (overlay.querySelector('[data-victory-bounty]') as HTMLElement).textContent = formatBounty(v.bounty);
-      (overlay.querySelector('[data-victory-gain]') as HTMLElement).textContent = `Bounty +${formatBounty(v.bountyGain)}`;
+      if (this.victoryNewsEl) this.victoryNewsEl.textContent = ISLAND_LORE[v.island].news;
+      if (this.victoryStatsEl) {
+        this.victoryStatsEl.replaceChildren(
+          document.createTextNode('K.O. '),
+          bold(String(v.koCount)),
+          document.createTextNode(' · Best K.O. '),
+          bold(String(v.bestKo)),
+          document.createTextNode(' · XP gained '),
+          bold(`+${v.xpGain}`),
+        );
+      }
+      if (this.victoryBountyEl) this.victoryBountyEl.textContent = formatBounty(v.bounty);
+      if (this.victoryGainEl) this.victoryGainEl.textContent = `Bounty +${formatBounty(v.bountyGain)}`;
     }
-    (overlay.querySelector('[data-voyage-island]') as HTMLElement).textContent = opts.toIslandName;
+    if (this.islandNameEl) this.islandNameEl.textContent = opts.toIslandName;
   }
 
   private syncPhaseDom(): void {
@@ -268,14 +298,15 @@ export class VoyageDirector {
     const opts = this.options;
     if (!overlay || !opts) return;
     const phase = this.phases[this.phaseIndex]?.name ?? 'teleport';
-    const fade = overlay.querySelector('[data-voyage-fade]') as HTMLElement;
-    const swirl = overlay.querySelector('[data-teleport-swirl]') as HTMLElement;
-    const fist = overlay.querySelector('[data-teleport-fist]') as HTMLElement;
-    const hat = overlay.querySelector('[data-teleport-hat]') as HTMLElement;
-    const needle = overlay.querySelector('[data-log-needle]') as HTMLElement;
-    const title = overlay.querySelector('[data-voyage-title]') as HTMLElement;
-    const skip = overlay.querySelector('[data-voyage-skip]') as HTMLElement;
-    const skipFill = overlay.querySelector('[data-skip-fill]') as HTMLElement;
+    const fade = this.fadeEl;
+    const swirl = this.swirlEl;
+    const fist = this.fistEl;
+    const hat = this.hatEl;
+    const needle = this.needleEl;
+    const title = this.titleEl;
+    const skip = this.skipEl;
+    const skipFill = this.skipFillEl;
+    if (!fade || !swirl || !fist || !hat || !needle || !title || !skip || !skipFill) return;
 
     if (opts.reduceMotion && phase === 'teleport') {
       // Simple fade transition only.

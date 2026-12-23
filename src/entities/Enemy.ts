@@ -158,6 +158,14 @@ export abstract class Enemy {
     this.lockRing.visible = locked && this.alive;
   }
 
+  /** Scale windup/recovery tempo and keep the value across respawns (Hard mode). */
+  public applyTempoScale(mult: number): void {
+    this.sm.config.windupDuration *= mult;
+    this.sm.config.recoverDuration *= mult;
+    this.initialSmConfig.windupDuration *= mult;
+    this.initialSmConfig.recoverDuration *= mult;
+  }
+
   /** Wake a dormant boss when the player enters its arena. */
   public wake(): void {
     if (!this.dormant) return;

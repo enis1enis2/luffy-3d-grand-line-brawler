@@ -221,7 +221,7 @@ export class VoyageScene {
   private buildArrivalProps(): void {
     const foamMat = new THREE.MeshBasicMaterial({ color: '#f8fafc', transparent: true, opacity: 0.85 });
     for (let i = 0; i < 8; i++) {
-      const foam = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 6), foamMat.clone());
+      const foam = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 6), foamMat);
       const a = (i / 8) * Math.PI * 2;
       foam.scale.set(1.3, 0.55, 1.3);
       foam.userData.baseAngle = a;
@@ -242,7 +242,7 @@ export class VoyageScene {
   private buildBowSpray(): void {
     const mat = new THREE.MeshBasicMaterial({ color: '#f8fafc', transparent: true, opacity: 0.8 });
     for (let i = 0; i < 6; i++) {
-      const foam = new THREE.Mesh(new THREE.SphereGeometry(0.32, 6, 5), mat.clone());
+      const foam = new THREE.Mesh(new THREE.SphereGeometry(0.32, 6, 5), mat);
       this.bowSpray.add(foam);
     }
     this.bowSpray.visible = false;

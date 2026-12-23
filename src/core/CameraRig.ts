@@ -176,34 +176,45 @@ export class CameraRig {
         const minZ = ob.z - halfD;
         const maxZ = ob.z + halfD;
 
+        // Allocation-free slab test on X, then Y, then Z (called for every obstacle each frame).
         let t0 = 0;
         let t1 = minT;
-        const axes: [number, number, number, number][] = [
-          [ox, dx, minX, maxX],
-          [oy, dy, minY, maxY],
-          [oz, dz, minZ, maxZ],
-        ];
         let hit = true;
-        for (const [o, d, bMin, bMax] of axes) {
-          if (Math.abs(d) < 1e-6) {
-            if (o < bMin || o > bMax) {
-              hit = false;
-              break;
-            }
+        let s0 = 0;
+        let s1 = 0;
+        let swap = 0;
+        if (Math.abs(dx) < 1e-6) {
+          if (ox < minX || ox > maxX) hit = false;
+        } else {
+          s0 = (minX - ox) / dx;
+          s1 = (maxX - ox) / dx;
+          if (s0 > s1) { swap = s0; s0 = s1; s1 = swap; }
+          t0 = Math.max(t0, s0);
+          t1 = Math.min(t1, s1);
+          if (t0 > t1) hit = false;
+        }
+        if (hit) {
+          if (Math.abs(dy) < 1e-6) {
+            if (oy < minY || oy > maxY) hit = false;
           } else {
-            let s0 = (bMin - o) / d;
-            let s1 = (bMax - o) / d;
-            if (s0 > s1) {
-              const tmp = s0;
-              s0 = s1;
-              s1 = tmp;
-            }
+            s0 = (minY - oy) / dy;
+            s1 = (maxY - oy) / dy;
+            if (s0 > s1) { swap = s0; s0 = s1; s1 = swap; }
             t0 = Math.max(t0, s0);
             t1 = Math.min(t1, s1);
-            if (t0 > t1) {
-              hit = false;
-              break;
-            }
+            if (t0 > t1) hit = false;
+          }
+        }
+        if (hit) {
+          if (Math.abs(dz) < 1e-6) {
+            if (oz < minZ || oz > maxZ) hit = false;
+          } else {
+            s0 = (minZ - oz) / dz;
+            s1 = (maxZ - oz) / dz;
+            if (s0 > s1) { swap = s0; s0 = s1; s1 = swap; }
+            t0 = Math.max(t0, s0);
+            t1 = Math.min(t1, s1);
+            if (t0 > t1) hit = false;
           }
         }
         if (hit && t0 > 0.05 && t0 < minT) {

@@ -2,7 +2,7 @@
 
 ## Project Overview
 - **Name:** Luffy 3D — Grand Line Brawler
-- **Canonical source:** `` (Vite + TypeScript + Three.js single-page game)
+- **Canonical source:** repository root (Vite + TypeScript + Three.js single-page game)
 - **Hosting:** Freebuff Sites static deployment; `freebuff-sites-build/` holds the generated worker and assets
 - **Production:** https://luffy-3d.freebuff.site
 - **Preview:** https://luffy-3d-uly7fd-preview.freebuff.site
@@ -153,4 +153,36 @@ First-class support for Turkish public school interactive whiteboards (65"–86"
 ### Open issues / remaining
 - Full 21-scenario play test not yet re-run after FATİH changes (prior run was PASS before this branch).
 - Pardus ETAP (Linux) / Windows fullscreen & kiosk behavior verified only via viewport meta + `user-scalable=no`; no physical IWB available for testing.
-- `freebuff-sites-build/assets/` still contains stale `index-mitFDNE2.js` / `index-DGCPtkLn.css` (unreferenced, harmless).
+- `freebuff-sites-build/assets/` is synced from `dist/` after every build (stale hashed files are removed).
+
+## Audit v5 (2026-12-23)
+
+Other agents flattened the repo to the root, changed HUD CSS positions, added `InstancedMesh` particles, ocean normal throttling, and level JSON formatting. Audit findings and fixes:
+
+| Area | Finding | Fix |
+|---|---|---|
+| Hygiene | `freebuff-sites-build/manifest.json` and `worker.js` were all NUL bytes | Restored from root `worker.js` + manifest JSON |
+| Hygiene | `freebuff-sites-build/assets/` was stale (old JS `index-lQnm3bXe.js`), `dist/` older than source | Rebuilt and synced `dist/` and `freebuff-sites-build/assets/` |
+| Hygiene | Empty leftover `luffy-app/` folder | Removed |
+| Hygiene | `index.html` had `lang="tr"` while all UI text is English | Set `lang="en"` |
+| Bug | Save import dropped `bossGear5Awakened` | `importSave` passes the flag into `migrateProgress` |
+| Bug | Save reset left `bossGear5Awakened` true (Gear 5 at LV 1) | Reset clears the flag |
+| Bug | Hard-mode boss tempo was lost on respawn (`initialSmConfig` not scaled) | New `Enemy.applyTempoScale()` scales config and initial config |
+| Bug | `InputManager` drag condition `pointerId === activePointers.size - 1` | Track `dragPointerId` |
+| Bug | TouchControls used one 50 ms debounce for all buttons, blocking simultaneous multi-touch presses | Per-button debounce |
+| Bug | Camps/boss arenas slightly outside `isLandAt` on Islands 1,2,4,6 could trigger water hazard inside camps | New `isSafeGroundAt()` covers land, camp circles, and boss arena |
+| Bug | Camps near the coast sat on the beach slope, so characters looked like they floated above the shore | Terrain heightmap now stays level (target y = 0) under camp circles and the boss arena, with a blend to the beach slope outside (flat pad of ~1 grid cell so interpolation covers the safe circle) |
+| Bug | Island 6 lore said fishmen fight harder near water, but the rule excluded theme `final` | Rule includes theme `final` |
+| Bug | `player.gear5Awakened` was cleared on island load/import | Restored from `bossGear5Awakened` in `loadIsland` and `importSaveText` |
+| Lore | IslandLore boss names did not match boss display names | Island 1 `Captain Brute`, Island 4 `Marine Vice Admiral` |
+| Lore | MoveCatalog typo "inflame" and duplicate `V (G3)` entry | Fixed to "inflate"; removed duplicate |
+| Optimization | `ParticleSystem.commitInstances` allocated `new THREE.Quaternion()` per particle per frame | Cached identity quaternion; removed unneeded `vertexColors` |
+| Optimization | `CameraRig` occlusion allocated an array per obstacle per frame | Allocation-free slab test |
+| Optimization | HUD rebuilt overhead bars and floating text DOM every frame | Pooled DOM nodes; text writes only when changed |
+| Optimization | `Game` fixed step allocated a new touch queue every tick | Swap and reset two queues |
+| Optimization | `VoyageDirector` queried 8 DOM nodes per tick | Cached node references |
+| Optimization | Projectile allocated a Vector3 per throw | Cached temp vector |
+| Optimization | Audio music kept running while tab hidden | `AudioSystem.setPageHidden()` stops music and suspends context |
+| General | Dead HUD code: hidden `Next Island` button, hidden end bounty, unused `lastComboRank`; dead `container`/`islandStartXpTotal`/`projOut` fields | Removed dead code; end poster now shows bounty |
+
+Verification: `npm run typecheck` PASS; `npm run build` PASS (`index-uOTDJT5C.js`, `index-BAWd0jQ6.css`, `three-C2GRWqQx.js`); `npm run test:smoke` PASS (0 console errors); play scenarios 16 (save) and 19 (viewports) PASS. Full 21-scenario play test was not re-run after v5. Production was redeployed after v5 with bundle `index-CXO_uDLw.js`; live HTML and assets match local `dist/` by SHA-256.

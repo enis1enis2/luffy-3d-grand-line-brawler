@@ -2234,12 +2234,6 @@ kbd {
   padding: 10px 12px;
 }
 
-.news-stats {
-  font-size: 11px;
-  color: #cbd5e1;
-  text-align: center;
-}
-
 .story-overlay .wanted-poster {
   align-self: center;
 }
@@ -2615,13 +2609,14 @@ kbd {
     padding: 2px 6px;
   }
 
+  /* Clear the 44px-tall top-right controls (KO + PAUSE + TOUCH) on phones. */
   .hud .status-row {
-    top: 40px;
+    top: 56px;
     gap: 3px;
   }
 
   .hud .progress-row {
-    top: 104px;
+    top: 122px;
     gap: 4px;
   }
 
@@ -2647,7 +2642,7 @@ kbd {
   }
 
   .hud .cooldowns {
-    top: 150px;
+    top: 166px;
     gap: 4px;
   }
 
@@ -2668,7 +2663,7 @@ kbd {
   }
 
   .hud .enemy-panel {
-    top: 42px;
+    top: 56px;
     right: 8px;
     width: var(--hud-enemy);
   }
@@ -2689,7 +2684,7 @@ kbd {
   }
 
   .hud .combo-box {
-    top: 112px;
+    top: 126px;
     right: 8px;
     padding: 3px 8px;
     gap: 5px;
@@ -2726,6 +2721,13 @@ kbd {
 
   .hud .toast {
     top: 280px;
+  }
+}
+
+/* Short landscape phones: keep the objective clear of the right action grid. */
+@media (max-height: 520px) and (min-width: 600px) {
+  .hud .objective {
+    width: calc(100vw - var(--hud-enemy) - 100px);
   }
 }
 
@@ -2774,8 +2776,8 @@ canvas,
   -webkit-user-select: none;
 }
 
-/* Classroom breakpoint: 1080p Full HD displays. */
-@media (min-width: 1080px) and (min-height: 720px) {
+/* Classroom breakpoint: 1080p Full HD displays and larger (not 720p laptops). */
+@media (min-width: 1600px) and (min-height: 900px) {
   :root {
     --classroom-scale: 1.35;
   }

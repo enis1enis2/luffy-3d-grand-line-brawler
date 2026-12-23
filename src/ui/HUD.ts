@@ -11,7 +11,7 @@ import {
 
 export type ScreenMode = 'TITLE' | 'PLAYING' | 'PAUSED' | 'VICTORY' | 'DEFEAT' | 'VOYAGE';
 export type Difficulty = 'normal' | 'hard';
-export type HudPanel = null | 'orders' | 'log' | 'settings' | 'briefing' | 'news' | 'wanted';
+export type HudPanel = null | 'orders' | 'log' | 'settings' | 'briefing' | 'wanted';
 
 export interface FloatingTextItem {
   id: number;
@@ -49,16 +49,10 @@ export interface MinimapData {
 }
 
 export interface StoryCard {
-  kind: 'briefing' | 'news';
+  kind: 'briefing';
   island: IslandId;
   title: string;
   message: string;
-  bounty: number;
-  bountyGain: number;
-  koCount: number;
-  bestKo: number;
-  xpGain: number;
-  rank?: string;
 }
 
 export interface WantedRematch {
@@ -89,7 +83,6 @@ export interface HudCallbacks {
   onImportSave: (text: string) => void;
   onResetSave: () => void;
   onBriefingContinue: () => void;
-  onNewsContinue: () => void;
   onStartRematch: (island: IslandId, rush: boolean) => void;
   onOpenWanted: () => void;
 }
@@ -242,7 +235,7 @@ export class HUD {
   private readonly panelBody: HTMLElement;
   private readonly endTitle: HTMLElement;
   private readonly endSub: HTMLElement;
-  private readonly nextIslandBtn: HTMLElement;
+  private readonly endBountyEl: HTMLElement;
   private readonly cdPistol: HTMLElement;
   private readonly cdGatling: HTMLElement;
   private readonly cdBazooka: HTMLElement;
@@ -260,7 +253,8 @@ export class HUD {
   private readonly callbacks: HudCallbacks;
   private lastPanel: HudPanel = null;
   private lastSnapshot: HudSnapshot | null = null;
-  private lastComboRank = 'C';
+  private readonly overheadEls: HTMLElement[] = [];
+  private readonly floatEls: HTMLElement[] = [];
 
   constructor(container: HTMLElement, cb: HudCallbacks) {
     this.callbacks = cb;
@@ -382,7 +376,6 @@ export class HUD {
             <div class="wanted-label">DEAD OR ALIVE</div>
             <div class="wanted-bounty" data-end-bounty>฿30,000,000</div>
           </div>
-          <button type="button" class="btn-primary" data-next-island>Next Island</button>
           <button type="button" class="btn-secondary" data-wanted-btn>Wanted Board — Rematch</button>
           <button type="button" class="btn-secondary" data-end-restart>Play Again</button>
           <button type="button" class="btn-ghost" data-end-title-btn>Title Menu</button>
@@ -463,8 +456,7 @@ export class HUD {
     this.panelBody = this.root.querySelector('[data-panel-body]')!;
     this.endTitle = this.root.querySelector('[data-end-title]')!;
     this.endSub = this.root.querySelector('[data-end-sub]')!;
-    (this.root.querySelector('[data-end-bounty]') as HTMLElement).style.display = 'none';
-    this.nextIslandBtn = this.root.querySelector('[data-next-island]')!;
+    this.endBountyEl = this.root.querySelector('[data-end-bounty]')!;
     this.cdPistol = this.root.querySelector('[data-cd-pistol] .cd-fill')!;
     this.cdGatling = this.root.querySelector('[data-cd-gatling] .cd-fill')!;
     this.cdBazooka = this.root.querySelector('[data-cd-bazooka] .cd-fill')!;
@@ -521,7 +513,6 @@ export class HUD {
     this.root.querySelector('[data-pause-restart]')!.addEventListener('click', () => cb.onRestart());
     this.root.querySelector('[data-pause-touch]')!.addEventListener('click', () => cb.onToggleTouch());
     this.root.querySelector('[data-pause-title]')!.addEventListener('click', () => cb.onTitle());
-    this.nextIslandBtn.addEventListener('click', () => cb.onStartIsland(2));
     this.root.querySelector('[data-end-restart]')!.addEventListener('click', () => cb.onRestart());
     this.root.querySelector('[data-end-title-btn]')!.addEventListener('click', () => cb.onTitle());
     this.root.querySelector('[data-wanted-btn]')!.addEventListener('click', () => cb.onOpenWanted());
@@ -547,11 +538,17 @@ export class HUD {
     this.root.remove();
   }
 
+  /** Update text only when it changed to avoid per-frame DOM mutations. */
+  private setText(el: HTMLElement, value: string): void {
+    if (el.textContent !== value) el.textContent = value;
+  }
+
   public update(s: HudSnapshot): void {
     this.lastSnapshot = s;
-    this.root.dataset.screen = s.screen;
-    this.root.dataset.reduceMotion = s.reduceMotion ? '1' : '0';
-    this.islandTag.textContent = `ISLAND ${s.island}`;
+    if (this.root.dataset.screen !== s.screen) this.root.dataset.screen = s.screen;
+    const reduceMotionFlag = s.reduceMotion ? '1' : '0';
+    if (this.root.dataset.reduceMotion !== reduceMotionFlag) this.root.dataset.reduceMotion = reduceMotionFlag;
+    this.setText(this.islandTag, `ISLAND ${s.island}`);
     this.hpFill.style.width = `${Math.max(0, (s.hp / s.maxHp) * 100)}%`;
     this.staminaFill.style.width = `${Math.max(0, (s.stamina / s.maxStamina) * 100)}%`;
     this.hakiFill.style.width = `${Math.max(0, (s.haki / s.maxHaki) * 100)}%`;
@@ -562,25 +559,37 @@ export class HUD {
     this.cdHaki.style.height = `${Math.min(1, s.hakiCdRatio) * 100}%`;
     this.diffNormalBtn.classList.toggle('active', s.difficulty === 'normal');
     this.diffHardBtn.classList.toggle('active', s.difficulty === 'hard');
-    this.koValue.textContent = String(s.koCount);
-    this.levelTagEl.textContent = `LV ${s.level}`;
+    this.setText(this.koValue, String(s.koCount));
+    this.setText(this.levelTagEl, `LV ${s.level}`);
     this.levelBarEl.style.width = `${Math.max(0, Math.min(1, s.levelProgress)) * 100}%`;
-    this.stageLabel.textContent = `CAMPS ${s.campsCleared} / ${s.campsTotal}`;
-    this.objectiveEl.textContent = s.rushTimeRemaining > 0
-      ? `${s.objectiveText} • BOUNTY RUSH ${Math.ceil(s.rushTimeRemaining)}s`
-      : s.objectiveText;
+    this.setText(this.stageLabel, `CAMPS ${s.campsCleared} / ${s.campsTotal}`);
+    this.setText(
+      this.objectiveEl,
+      s.rushTimeRemaining > 0
+        ? `${s.objectiveText} • BOUNTY RUSH ${Math.ceil(s.rushTimeRemaining)}s`
+        : s.objectiveText,
+    );
 
     if (s.unlockedGear < 5) {
       const next = (s.unlockedGear + 1) as GearLevel;
-      this.progressEl.textContent = `LV ${s.level} • XP ${s.xpIntoLevel}/${s.xpNeed} • Bounty ${formatBounty(s.bounty)} • Next: Gear ${next} at LV ${gearUnlockLevel(next)}`;
+      this.setText(
+        this.progressEl,
+        `LV ${s.level} • XP ${s.xpIntoLevel}/${s.xpNeed} • Bounty ${formatBounty(s.bounty)} • Next: Gear ${next} at LV ${gearUnlockLevel(next)}`,
+      );
     } else {
-      this.progressEl.textContent = `LV ${s.level} • XP ${s.xpIntoLevel}/${s.xpNeed} • Bounty ${formatBounty(s.bounty)} • All Gears (1-5) unlocked`;
+      this.setText(
+        this.progressEl,
+        `LV ${s.level} • XP ${s.xpIntoLevel}/${s.xpNeed} • Bounty ${formatBounty(s.bounty)} • All Gears (1-5) unlocked`,
+      );
     }
 
     const nextId = this.nextRouteIsland(s.clearedIslands);
-    this.routeTargetEl.textContent = nextId
-      ? `NEXT LOG POSE: ISLAND ${nextId} — ${ISLAND_LORE[nextId].mapName.toUpperCase()}`
-      : 'LOG POSE STILL — THE GRAND LINE IS COMPLETE';
+    this.setText(
+      this.routeTargetEl,
+      nextId
+        ? `NEXT LOG POSE: ISLAND ${nextId} — ${ISLAND_LORE[nextId].mapName.toUpperCase()}`
+        : 'LOG POSE STILL — THE GRAND LINE IS COMPLETE',
+    );
     for (let i = 0; i < this.routeNodes.length; i++) {
       const node = this.routeNodes[i];
       const id = Number(node.dataset.routeNode) as IslandId;
@@ -593,17 +602,19 @@ export class HUD {
       }
     }
     this.routeShipEl.style.left = nextId ? `${8 + ((nextId - 1) / 5) * 84}%` : '96%';
-    this.bestEl.textContent = String(s.bestScore);
+    this.setText(this.bestEl, String(s.bestScore));
 
+    const reduceLabel = `Reduce Motion: ${s.reduceMotion ? 'ON' : 'OFF'}`;
+    const reduceFlag = s.reduceMotion ? '1' : '0';
     for (const b of this.reduceBtns) {
-      b.textContent = `Reduce Motion: ${s.reduceMotion ? 'ON' : 'OFF'}`;
-      b.dataset.on = s.reduceMotion ? '1' : '0';
+      this.setText(b, reduceLabel);
+      if (b.dataset.on !== reduceFlag) b.dataset.on = reduceFlag;
     }
     const qualityLabel = `Quality: ${qualitySettingLabel(s.qualitySetting, s.qualityEffective)}`;
     for (const b of this.qualityBtns) {
-      b.textContent = qualityLabel;
-      b.dataset.setting = s.qualitySetting;
-      b.dataset.level = s.qualityEffective;
+      this.setText(b, qualityLabel);
+      if (b.dataset.setting !== s.qualitySetting) b.dataset.setting = s.qualitySetting;
+      if (b.dataset.level !== s.qualityEffective) b.dataset.level = s.qualityEffective;
     }
 
     // Gear / Seastone / Tarnished / Exhaustion status badge
@@ -632,43 +643,45 @@ export class HUD {
       this.gearTagEl.textContent = `GEAR ${s.gear}`;
       this.gearTagEl.dataset.gear = String(s.gear);
     }
-    this.armTagEl.textContent = s.armamentActive ? 'ARMAMENT ON' : 'ARMAMENT OFF';
-    this.armTagEl.dataset.active = s.armamentActive ? '1' : '0';
+    this.setText(this.armTagEl, s.armamentActive ? 'ARMAMENT ON' : 'ARMAMENT OFF');
+    const armFlag = s.armamentActive ? '1' : '0';
+    if (this.armTagEl.dataset.active !== armFlag) this.armTagEl.dataset.active = armFlag;
 
     // Combo badge with rank-up animation
     const showCombo = s.screen === 'PLAYING' && s.combo >= 2;
     this.comboBox.classList.toggle('visible', showCombo);
     if (showCombo) {
-      this.comboCountEl.textContent = `${s.combo} HIT`;
+      this.setText(this.comboCountEl, `${s.combo} HIT`);
       if (this.comboRankEl.textContent !== s.comboRank) {
         this.comboRankEl.textContent = s.comboRank;
         this.comboRankEl.dataset.rank = s.comboRank;
         this.comboRankEl.classList.remove('rank-up');
         void this.comboRankEl.offsetWidth;
         this.comboRankEl.classList.add('rank-up');
-        this.lastComboRank = s.comboRank;
       }
-      void this.lastComboRank;
     }
 
     // Boss bar
     this.bossBar.classList.toggle('visible', s.screen === 'PLAYING' && s.bossActive);
     if (s.bossActive) {
-      this.bossNameEl.textContent = s.bossName;
+      this.setText(this.bossNameEl, s.bossName);
       this.bossFill.style.width = `${Math.max(0, (s.bossHp / s.bossMaxHp) * 100)}%`;
-      this.bossPhaseEl.textContent = s.bossNeedsGear5
-        ? 'USE GEAR 5 (5)!'
-        : s.bossVulnerable
-          ? 'WEAK POINT!'
-          : `PHASE ${s.bossPhase}`;
+      this.setText(
+        this.bossPhaseEl,
+        s.bossNeedsGear5
+          ? 'USE GEAR 5 (5)!'
+          : s.bossVulnerable
+            ? 'WEAK POINT!'
+            : `PHASE ${s.bossPhase}`,
+      );
       this.bossPhaseEl.classList.toggle('vulnerable', s.bossVulnerable || s.bossNeedsGear5);
     }
 
     this.enemyPanel.style.opacity = s.targetAlive ? '1' : '0.4';
-    this.enemyNameEl.textContent = `${s.targetName} (${s.enemiesAlive}/${s.enemiesTotal})`;
+    this.setText(this.enemyNameEl, `${s.targetName} (${s.enemiesAlive}/${s.enemiesTotal})`);
     this.enemyHpFill.style.width = `${Math.max(0, (s.targetHp / s.targetMaxHp) * 100)}%`;
-    this.enemyStateBadge.textContent = s.targetState;
-    this.enemyStateBadge.dataset.state = s.targetState;
+    this.setText(this.enemyStateBadge, s.targetState);
+    if (this.enemyStateBadge.dataset.state !== s.targetState) this.enemyStateBadge.dataset.state = s.targetState;
 
     if (s.screen === 'PLAYING' && s.locked && s.targetAlive && s.enemyOnScreen) {
       this.lockReticle.style.display = 'block';
@@ -690,12 +703,11 @@ export class HUD {
       this.renderOverheadBars(s.overheadBars);
       this.renderFloatingTexts(s.floatingTexts);
     } else {
-      this.overheadLayer.replaceChildren();
-      this.floatLayer.replaceChildren();
+      this.hideWorldLayers();
     }
 
     if (s.message && s.screen === 'PLAYING') {
-      this.toastEl.textContent = s.message;
+      this.setText(this.toastEl, s.message);
       this.toastEl.classList.add('visible');
     } else {
       this.toastEl.classList.remove('visible');
@@ -703,7 +715,7 @@ export class HUD {
 
     this.waterPrompt.classList.toggle('visible', s.waterActive && s.screen === 'PLAYING');
     if (s.waterActive) {
-      this.waterTimerEl.textContent = Math.max(0, s.waterMax - s.waterTimer).toFixed(1);
+      this.setText(this.waterTimerEl, Math.max(0, s.waterMax - s.waterTimer).toFixed(1));
     }
 
     this.vignette.style.opacity = s.reduceMotion ? '0' : String(Math.min(0.85, s.hurtFlash * 0.85));
@@ -721,25 +733,31 @@ export class HUD {
     const isEnd = s.screen === 'VICTORY' || s.screen === 'DEFEAT';
     this.endOverlay.classList.toggle('visible', isEnd && !s.panel);
     if (isEnd) {
-      this.endTitle.textContent =
+      this.setText(
+        this.endTitle,
         s.screen === 'VICTORY'
           ? s.island === 6
             ? 'KING OF THE SEAS!'
             : `ISLAND ${s.island} CLEAR!`
-          : 'DEFEATED';
-      this.endSub.textContent =
+          : 'DEFEATED',
+      );
+      this.setText(
+        this.endSub,
         s.screen === 'VICTORY'
           ? `K.O.: ${s.koCount} • Best K.O.: ${s.bestScore} • LV ${s.level} • Bounty ${formatBounty(s.bounty)}`
-          : `K.O.: ${s.koCount} • Best K.O.: ${s.bestScore}`;
-      (this.root.querySelector('[data-end-bounty]') as HTMLElement).textContent = formatBounty(s.bounty);
-      this.nextIslandBtn.style.display = 'none';
+          : `K.O.: ${s.koCount} • Best K.O.: ${s.bestScore}`,
+      );
+      this.setText(this.endBountyEl, formatBounty(s.bounty));
     }
 
     const audioTag = s.muted ? ' • SFX OFF' : '';
     const hakiHint = s.haki >= 50 ? ' • BURST READY (E)!' : '';
-    this.hintEl.textContent = s.pointerLocked
-      ? `P pause • M mute • Esc unlock${audioTag}${hakiHint}`
-      : `Click canvas to orbit (or drag)${audioTag}${hakiHint}`;
+    this.setText(
+      this.hintEl,
+      s.pointerLocked
+        ? `P pause • M mute • Esc unlock${audioTag}${hakiHint}`
+        : `Click canvas to orbit (or drag)${audioTag}${hakiHint}`,
+    );
   }
 
   private nextRouteIsland(cleared: IslandId[]): IslandId | null {
@@ -760,7 +778,7 @@ export class HUD {
       this.renderLog(s);
     } else if (panel === 'settings') {
       this.renderSettings(s);
-    } else if (panel === 'briefing' || panel === 'news') {
+    } else if (panel === 'briefing') {
       this.renderStory(s.storyCard);
     } else if (panel === 'wanted') {
       this.renderWanted(s.rematch);
@@ -882,22 +900,16 @@ export class HUD {
       this.bindClosePanel();
       return;
     }
-    const isBriefing = card.kind === 'briefing';
     this.panelBody.innerHTML = `
-      <div class="story-badge ${isBriefing ? 'den-den' : 'news-coo'}">${isBriefing ? 'DEN DEN MUSHI' : 'NEWS COO'}</div>
+      <div class="story-badge den-den">DEN DEN MUSHI</div>
       <h2>${card.title}</h2>
       <p class="story-message">${card.message}</p>
-      ${isBriefing
-        ? `<button type="button" class="btn-primary" data-briefing-go>WEIGH ANCHOR</button><button type="button" class="btn-ghost" data-close-panel>NOT YET</button>`
-        : `<div class="news-stats">K.O. ${card.koCount} · Best ${card.bestKo} · XP +${card.xpGain} · Bounty ${formatBounty(card.bounty)}${card.rank ? ` · ${card.rank} RANK` : ''}</div><div class="wanted-poster"><div class="wanted-head">WANTED</div><div class="wanted-name">STRAW HAT LUFFY</div><div class="wanted-label">DEAD OR ALIVE</div><div class="wanted-bounty">${formatBounty(card.bounty)}</div><div class="wanted-gain">Bounty +${formatBounty(card.bountyGain)}</div></div><button type="button" class="btn-primary" data-news-go>READY TO SAIL</button>`}
+      <button type="button" class="btn-primary" data-briefing-go>WEIGH ANCHOR</button><button type="button" class="btn-ghost" data-close-panel>NOT YET</button>
     `;
     this.bindClosePanel();
     this.panelBody
-      .querySelector(isBriefing ? '[data-briefing-go]' : '[data-news-go]')!
-      .addEventListener('click', () => {
-        if (isBriefing) this.callbacks.onBriefingContinue();
-        else this.callbacks.onNewsContinue();
-      });
+      .querySelector('[data-briefing-go]')!
+      .addEventListener('click', () => this.callbacks.onBriefingContinue());
   }
 
   private renderWanted(rematch: WantedRematch | null): void {
@@ -927,49 +939,57 @@ export class HUD {
     );
   }
 
-  /** Expose story/wanted panels to game code that opens them directly. */
-  public showStory(card: StoryCard): void {
-    this.renderStory(card);
-    this.lastPanel = card.kind;
-    this.panelOverlay.classList.add('visible');
-  }
-
-  public showWanted(rematch: WantedRematch): void {
-    this.renderWanted(rematch);
-    this.lastPanel = 'wanted';
-    this.panelOverlay.classList.add('visible');
-  }
-
   private bindClosePanel(): void {
     this.panelBody.querySelector('[data-close-panel]')?.addEventListener('click', () => this.callbacks.onClosePanel());
   }
 
+  /** Reuse one DOM node per overhead bar so per-frame updates do not rebuild the layer. */
   private renderOverheadBars(items: OverheadBarItem[]): void {
-    const layer = this.overheadLayer;
-    layer.replaceChildren();
-    for (const b of items) {
-      const el = document.createElement('div');
-      el.className = b.isBoss ? 'overhead-bar boss' : 'overhead-bar';
+    for (let i = 0; i < items.length; i++) {
+      const b = items[i];
+      let el = this.overheadEls[i];
+      if (!el) {
+        el = document.createElement('div');
+        el.appendChild(document.createElement('div'));
+        this.overheadLayer.appendChild(el);
+        this.overheadEls.push(el);
+      }
+      const cls = b.isBoss ? 'overhead-bar boss' : 'overhead-bar';
+      if (el.className !== cls) el.className = cls;
+      el.style.display = '';
       el.style.transform = `translate(${b.x}px,${b.y}px) translate(-50%,-50%)`;
-      const fill = document.createElement('div');
-      fill.style.width = `${Math.max(0, b.ratio * 100)}%`;
-      el.appendChild(fill);
-      layer.appendChild(el);
+      (el.firstElementChild as HTMLElement).style.width = `${Math.max(0, b.ratio * 100)}%`;
+    }
+    for (let i = items.length; i < this.overheadEls.length; i++) {
+      this.overheadEls[i].style.display = 'none';
     }
   }
 
+  /** Reuse one DOM node per floating number so per-frame updates do not rebuild the layer. */
   private renderFloatingTexts(items: FloatingTextItem[]): void {
-    const layer = this.floatLayer;
-    layer.replaceChildren();
-    for (const f of items) {
-      const el = document.createElement('div');
-      el.className = 'float-num';
-      el.textContent = f.text;
+    for (let i = 0; i < items.length; i++) {
+      const f = items[i];
+      let el = this.floatEls[i];
+      if (!el) {
+        el = document.createElement('div');
+        this.floatLayer.appendChild(el);
+        this.floatEls.push(el);
+      }
+      if (el.className !== 'float-num') el.className = 'float-num';
+      if (el.textContent !== f.text) el.textContent = f.text;
+      el.style.display = '';
       el.style.transform = `translate(${f.x}px,${f.y}px) translate(-50%,-50%) scale(${f.scale})`;
       el.style.color = f.color;
       el.style.opacity = String(f.opacity);
-      layer.appendChild(el);
     }
+    for (let i = items.length; i < this.floatEls.length; i++) {
+      this.floatEls[i].style.display = 'none';
+    }
+  }
+
+  private hideWorldLayers(): void {
+    for (const el of this.overheadEls) el.style.display = 'none';
+    for (const el of this.floatEls) el.style.display = 'none';
   }
 
   private drawMinimap(m: MinimapData): void {

@@ -3,6 +3,8 @@ import { disposeObject3D } from '../systems/Dispose';
 
 export type ProjectileKind = 'knife' | 'cannonball';
 
+const tmpLookTarget = new THREE.Vector3();
+
 export class Projectile {
   public readonly mesh: THREE.Group;
   public readonly kind: ProjectileKind;
@@ -58,7 +60,7 @@ export class Projectile {
       handle.position.z = -0.18;
 
       this.mesh.add(blade, handle);
-      this.mesh.lookAt(this.position.clone().add(this.velocity));
+      this.mesh.lookAt(tmpLookTarget.copy(this.position).add(this.velocity));
     }
 
     this.mesh.position.copy(this.position);

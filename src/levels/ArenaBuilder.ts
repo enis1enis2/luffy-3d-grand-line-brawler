@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { LevelData, ObstacleDef } from '../core/types';
+import type { QualityLevel } from '../systems/Quality';
 import { disposeObject3D } from '../systems/Dispose';
 
 export interface ArenaBuildResult {
@@ -63,6 +64,22 @@ export function isLandAt(x: number, z: number, level: LevelData): boolean {
   return r <= coastRadiusAt(a, coastSeed(level));
 }
 
+/**
+ * Safe ground for the water hazard: land plus camp circles and the boss arena.
+ * Camps and the boss arena can sit near the coastline; they never count as water.
+ */
+export function isSafeGroundAt(x: number, z: number, level: LevelData): boolean {
+  if (isLandAt(x, z, level)) return true;
+  for (const camp of level.camps ?? []) {
+    if (Math.hypot(x - camp.center.x, z - camp.center.z) <= camp.radius + 1.2) return true;
+  }
+  const bossArena = level.bossArena;
+  if (bossArena && Math.hypot(x - bossArena.center.x, z - bossArena.center.z) <= bossArena.triggerRadius + 1.5) {
+    return true;
+  }
+  return false;
+}
+
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -74,7 +91,7 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-export function buildArena(scene: THREE.Scene, level: LevelData): ArenaBuildResult {
+export function buildArena(scene: THREE.Scene, level: LevelData, qualityLevel: QualityLevel): ArenaBuildResult {
   const theme = level.theme ?? 'dock';
   const isMarine = theme === 'marine_base';
   const isCove = theme === 'cove';
@@ -90,6 +107,9 @@ export function buildArena(scene: THREE.Scene, level: LevelData): ArenaBuildResu
   // If the previous scene was cleared (e.g. Game.dispose + remount), reset the
   // module-level light references so new lights are created for the new scene.
   if (sunLight && !scene.children.includes(sunLight)) {
+    // Scene was disposed/replaced (e.g. HMR or test remount): free the old shadow map.
+    sunLight.shadow.map?.dispose();
+    sunLight.shadow.map = null;
     lightingInitialized = false;
     sunLight = null;
   }
@@ -181,11 +201,29 @@ export function buildArena(scene: THREE.Scene, level: LevelData): ArenaBuildResu
     );
     const sandColor = new THREE.Color(isFinal ? '#57534e' : isStorm ? '#312e81' : '#f4d58d');
     const seabedColor = new THREE.Color('#0b4a5a');
-    const terrainGeo = new THREE.PlaneGeometry(size, size, 56, 56);
+    const terrainSegments = qualityLevel === 'high' ? 56 : qualityLevel === 'medium' ? 40 : 24;
+    const terrainGeo = new THREE.PlaneGeometry(size, size, terrainSegments, terrainSegments);
     terrainGeo.rotateX(-Math.PI / 2);
     const pos = terrainGeo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
     const tmpColor = new THREE.Color();
+    // Camp circles and the boss arena count as safe ground (see isSafeGroundAt).
+    // Keep the terrain level under those zones so characters do not float above the beach slope.
+    const safeZones: { x: number; z: number; r: number }[] = [];
+    for (const camp of level.camps ?? []) {
+      safeZones.push({ x: camp.center.x, z: camp.center.z, r: camp.radius + 1.2 });
+    }
+    if (level.bossArena) {
+      safeZones.push({
+        x: level.bossArena.center.x,
+        z: level.bossArena.center.z,
+        r: level.bossArena.triggerRadius + 1.5,
+      });
+    }
+    // Pad by about one grid cell so flat vertices cover the whole safe circle after interpolation.
+    const cell = size / terrainSegments;
+    const flatPad = cell * 0.9;
+    const blend = Math.max(3, cell);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
@@ -203,6 +241,14 @@ export function buildArena(scene: THREE.Scene, level: LevelData): ArenaBuildResu
       } else {
         // Gentle procedural undulation inside the land, kept tiny so gameplay stays flat.
         y = Math.sin(x * 0.11 + seed) * Math.cos(z * 0.13) * 0.12 - 0.12;
+      }
+      // Level the terrain toward floor level inside safe zones, with a short blend outside.
+      for (const zone of safeZones) {
+        const d = Math.hypot(x - zone.x, z - zone.z) - (zone.r + flatPad);
+        if (d >= blend) continue;
+        const flat = d <= 0 ? 1 : 1 - d / blend;
+        y *= 1 - flat;
+        if (flat >= 1) break;
       }
       pos.setY(i, y);
       if (y < -0.5) tmpColor.copy(seabedColor);
@@ -354,6 +400,114 @@ export function buildArena(scene: THREE.Scene, level: LevelData): ArenaBuildResu
     }
   }
 
+  // Sea-Prism Stone nets strung across the open edges of the cove platforms (Island 3 lore).
+  if (isCove) {
+    type NetPanel = { x: number; y: number; z: number; rotY: number };
+    const panels: NetPanel[] = [];
+    const panelWidth = 4.2;
+    const panelHeight = 2.3;
+    // Only the main camp/boss platforms; dock, links, and bridges stay open for movement.
+    const platforms = level.obstacles.filter(
+      (o) => o.kind === 'platform' && o.walkable !== false && !/dock|link|bridge|path/.test(o.id),
+    );
+    const edges = [
+      { nx: 0, nz: -1, rotY: 0 },
+      { nx: 0, nz: 1, rotY: 0 },
+      { nx: -1, nz: 0, rotY: Math.PI / 2 },
+      { nx: 1, nz: 0, rotY: Math.PI / 2 },
+    ];
+    for (const ob of platforms) {
+      for (const e of edges) {
+        const half = e.nx !== 0 ? ob.width / 2 : ob.depth / 2;
+        const edgeX = ob.x + e.nx * half;
+        const edgeZ = ob.z + e.nz * half;
+        // Skip an edge when another platform touches it (walkway or bridge).
+        const probeX = edgeX + e.nx;
+        const probeZ = edgeZ + e.nz;
+        const linked = level.obstacles.some(
+          (o) =>
+            o !== ob &&
+            o.kind === 'platform' &&
+            Math.abs(probeX - o.x) <= o.width / 2 + 0.8 &&
+            Math.abs(probeZ - o.z) <= o.depth / 2 + 0.8,
+        );
+        if (linked) continue;
+        // Inset the net slightly so it stands on the deck, not over the water.
+        panels.push({
+          x: edgeX - e.nx * 0.45,
+          y: ob.y + ob.height,
+          z: edgeZ - e.nz * 0.45,
+          rotY: e.rotY,
+        });
+      }
+    }
+    if (panels.length > 0) {
+      // Small tiled diamond-mesh texture with a pale Sea-Prism glow.
+      const netCanvas = document.createElement('canvas');
+      netCanvas.width = 64;
+      netCanvas.height = 64;
+      const nc = netCanvas.getContext('2d');
+      if (nc) {
+        nc.clearRect(0, 0, 64, 64);
+        nc.strokeStyle = '#c9f7ff';
+        nc.lineWidth = 3;
+        for (let i = -64; i <= 64; i += 16) {
+          nc.beginPath();
+          nc.moveTo(i, 0);
+          nc.lineTo(i + 64, 64);
+          nc.stroke();
+          nc.beginPath();
+          nc.moveTo(i + 64, 0);
+          nc.lineTo(i, 64);
+          nc.stroke();
+        }
+      }
+      const netTex = new THREE.CanvasTexture(netCanvas);
+      netTex.wrapS = THREE.RepeatWrapping;
+      netTex.wrapT = THREE.RepeatWrapping;
+      netTex.repeat.set(3, 1.6);
+      if ('colorSpace' in netTex) netTex.colorSpace = THREE.SRGBColorSpace;
+      const netMat = new THREE.MeshStandardMaterial({
+        map: netTex,
+        alphaTest: 0.25,
+        side: THREE.DoubleSide,
+        color: '#e6fbff',
+        emissive: '#22d3ee',
+        emissiveIntensity: 0.25,
+        roughness: 0.45,
+        metalness: 0.25,
+      });
+      const postMat = new THREE.MeshStandardMaterial({ color: '#1e3a4a', roughness: 0.5, metalness: 0.45 });
+
+      const netGeo = new THREE.PlaneGeometry(panelWidth, panelHeight);
+      netGeo.translate(0, panelHeight / 2, 0);
+      const postGeo = new THREE.CylinderGeometry(0.07, 0.09, panelHeight + 0.25, 6);
+      postGeo.translate(0, (panelHeight + 0.25) / 2, 0);
+      const netInst = new THREE.InstancedMesh(netGeo, netMat, panels.length);
+      const postInst = new THREE.InstancedMesh(postGeo, postMat, panels.length * 2);
+      const netDummy = new THREE.Object3D();
+      panels.forEach((p, i) => {
+        netDummy.position.set(p.x, p.y, p.z);
+        netDummy.rotation.set(0, p.rotY, 0);
+        netDummy.scale.set(1, 1, 1);
+        netDummy.updateMatrix();
+        netInst.setMatrixAt(i, netDummy.matrix);
+        for (const side of [-1, 1]) {
+          const offset = side * (panelWidth / 2 + 0.04);
+          netDummy.position.set(
+            p.x + Math.cos(p.rotY) * offset,
+            p.y,
+            p.z - Math.sin(p.rotY) * offset,
+          );
+          netDummy.updateMatrix();
+          postInst.setMatrixAt(i * 2 + (side === -1 ? 0 : 1), netDummy.matrix);
+        }
+      });
+      postInst.castShadow = true;
+      group.add(netInst, postInst);
+    }
+  }
+
   // Camp markers & small props
   const campRingMat = new THREE.MeshStandardMaterial({
     color: isFinal ? '#f97316' : isCove ? '#67e8f9' : isMarine ? '#1d4ed8' : '#f4d35e',
@@ -397,7 +551,6 @@ export function buildArena(scene: THREE.Scene, level: LevelData): ArenaBuildResu
   // Boss arena ring, pillars, gate
   let gateObstacle: ObstacleDef | null = null;
   let gateBars: THREE.Group | null = null;
-  let gateLocked = false;
   const bossArena = level.bossArena;
   if (bossArena) {
     const arenaY = isCove ? floorY + 1.2 : floorY;
@@ -413,12 +566,20 @@ export function buildArena(scene: THREE.Scene, level: LevelData): ArenaBuildResu
     arenaRing.position.set(bossArena.center.x, arenaY + 0.07, bossArena.center.z);
     group.add(arenaRing);
 
+    // Honor optional gate rotation (in radians) for both visuals and collision AABB.
+    const gateRot = bossArena.gate.rotation ?? 0;
+    const rotated = Math.abs(Math.sin(gateRot)) > 0.707;
+    const gateVisual = new THREE.Group();
+    gateVisual.position.set(bossArena.gate.x, 0, bossArena.gate.z);
+    gateVisual.rotation.y = gateRot;
+    group.add(gateVisual);
+
     for (const side of [-1, 1]) {
       const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.2, 5.4, 1.2), stoneMat);
-      pillar.position.set(bossArena.gate.x + side * (bossArena.gate.width * 0.5 + 1), arenaY + 2.7, bossArena.gate.z);
+      pillar.position.set(side * (bossArena.gate.width * 0.5 + 1), arenaY + 2.7, 0);
       pillar.castShadow = true;
       pillar.receiveShadow = true;
-      group.add(pillar);
+      gateVisual.add(pillar);
     }
 
     gateBars = new THREE.Group();
@@ -426,27 +587,27 @@ export function buildArena(scene: THREE.Scene, level: LevelData): ArenaBuildResu
     for (let i = 0; i < 7; i++) {
       const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 4.6, 8), barMat);
       bar.position.set(
-        bossArena.gate.x - bossArena.gate.width * 0.45 + (i / 6) * bossArena.gate.width * 0.9,
+        -bossArena.gate.width * 0.45 + (i / 6) * bossArena.gate.width * 0.9,
         arenaY + 2.3,
-        bossArena.gate.z,
+        0,
       );
       bar.castShadow = true;
       gateBars.add(bar);
     }
     const crossbar = new THREE.Mesh(new THREE.BoxGeometry(bossArena.gate.width, 0.28, 0.3), barMat);
-    crossbar.position.set(bossArena.gate.x, arenaY + 3.2, bossArena.gate.z);
+    crossbar.position.set(0, arenaY + 3.2, 0);
     gateBars.add(crossbar);
     gateBars.visible = false;
-    group.add(gateBars);
+    gateVisual.add(gateBars);
 
     gateObstacle = {
       id: 'boss_gate',
       x: bossArena.gate.x,
       y: arenaY,
       z: bossArena.gate.z,
-      width: bossArena.gate.width + 2.4,
+      width: rotated ? 0.9 : bossArena.gate.width + 2.4,
       height: 5.5,
-      depth: 0.9,
+      depth: rotated ? bossArena.gate.width + 2.4 : 0.9,
       kind: 'pillar',
       walkable: false,
     };
@@ -612,10 +773,8 @@ export function buildArena(scene: THREE.Scene, level: LevelData): ArenaBuildResu
   };
 
   const setGateLocked = (locked: boolean): void => {
-    gateLocked = locked;
     if (gateBars) gateBars.visible = locked;
   };
-  void gateLocked;
 
   return {
     group,
@@ -744,59 +903,3 @@ function buildLandmarks(
     group.add(sail);
   }
 }
-
-function createPlankTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#c88f53';
-  ctx.fillRect(0, 0, 512, 512);
-  const plankHeight = 64;
-  for (let y = 0; y < 512; y += plankHeight) {
-    const shade = (y / plankHeight) % 2 === 0 ? 12 : -8;
-    ctx.fillStyle = `rgb(${198 + shade}, ${142 + shade}, ${84 + Math.floor(shade * 0.6)})`;
-    ctx.fillRect(0, y, 512, plankHeight - 3);
-    ctx.fillStyle = 'rgba(110, 65, 28, 0.14)';
-    ctx.fillRect(0, y + 18, 512, 3);
-    ctx.fillRect(0, y + 40, 512, 2);
-    ctx.fillStyle = '#6f4522';
-    ctx.fillRect(0, y + plankHeight - 3, 512, 3);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(8, 8);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-// Kept for cove / themed dock floors if a future build needs them.
-export function createStoneTexture(baseHex: string): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-  const c = new THREE.Color(baseHex);
-  const r = Math.round(c.r * 255);
-  const g = Math.round(c.g * 255);
-  const b = Math.round(c.b * 255);
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 512, 512);
-  const tile = 128;
-  for (let y = 0; y < 512; y += tile) {
-    for (let x = 0; x < 512; x += tile) {
-      const alt = (x / tile + y / tile) % 2 === 0 ? 10 : -10;
-      ctx.fillStyle = `rgb(${Math.max(0, Math.min(255, r + alt))}, ${Math.max(0, Math.min(255, g + alt))}, ${Math.max(0, Math.min(255, b + alt))})`;
-      ctx.fillRect(x + 2, y + 2, tile - 4, tile - 4);
-    }
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(8, 8);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-void createPlankTexture;

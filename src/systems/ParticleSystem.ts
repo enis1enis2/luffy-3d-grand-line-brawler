@@ -20,9 +20,10 @@ export class ParticleSystem {
   private readonly instMesh: THREE.InstancedMesh;
   private readonly tmpMatrix = new THREE.Matrix4();
   private readonly tmpScale = new THREE.Vector3();
+  private readonly identityQuat = new THREE.Quaternion();
 
   constructor(scene: THREE.Scene) {
-    const material = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });
+    const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
     this.instMesh = new THREE.InstancedMesh(this.sphereGeo, material, this.maxParticles);
     this.instMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     // Initialize per-instance buffers so instanceColor/instanceMatrix are never null.
@@ -116,7 +117,7 @@ export class ParticleSystem {
       const p = this.particles[i];
       const t = p.life / p.maxLife;
       const s = Math.max(0.01, p.scaleStart * (1 - t));
-      this.tmpMatrix.compose(p.pos, new THREE.Quaternion(), this.tmpScale.set(s, s, s));
+      this.tmpMatrix.compose(p.pos, this.identityQuat, this.tmpScale.set(s, s, s));
       instMesh.setMatrixAt(i, this.tmpMatrix);
       instMesh.setColorAt(i, p.color);
     }

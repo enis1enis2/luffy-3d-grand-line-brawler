@@ -11,6 +11,7 @@ export class AudioSystem {
   private beatIndex = 0;
   private musicFast = false;
   private ambience: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private pendingTimeouts = new Set<number>();
 
   public unlock(): void {
     if (!this.ctx) {
@@ -51,6 +52,24 @@ export class AudioSystem {
 
   public setSfxEnabled(enabled: boolean): void {
     this.sfxEnabled = enabled;
+  }
+
+  /** Stop music and suspend audio while the tab is hidden; resume on return. */
+  public setPageHidden(hidden: boolean): void {
+    if (hidden) {
+      if (this.musicTimer !== null) {
+        clearInterval(this.musicTimer);
+        this.musicTimer = null;
+      }
+      if (this.ctx && this.ctx.state === 'running') {
+        void this.ctx.suspend().catch(() => {});
+      }
+    } else if (this.ctx) {
+      if (this.ctx.state === 'suspended') {
+        void this.ctx.resume().catch(() => {});
+      }
+      this.startMusic();
+    }
   }
 
   public get isMusicEnabled(): boolean {
@@ -113,6 +132,8 @@ export class AudioSystem {
       clearInterval(this.musicTimer);
       this.musicTimer = null;
     }
+    for (const id of this.pendingTimeouts) window.clearTimeout(id);
+    this.pendingTimeouts.clear();
     this.setVoyageAmbience(false);
     if (this.ctx) {
       try {
@@ -134,8 +155,17 @@ export class AudioSystem {
     }
   }
 
+  private schedule(fn: () => void, ms: number): void {
+    if (!this.ctx) return;
+    const id = window.setTimeout(() => {
+      this.pendingTimeouts.delete(id);
+      fn();
+    }, ms);
+    this.pendingTimeouts.add(id);
+  }
+
   private startMusic(): void {
-    if (this.musicTimer !== null) return;
+    if (this.musicTimer !== null || !this.ctx) return;
     const stepMs = this.musicFast ? 155 : 210;
     const bassLine = [110, 0, 110, 130.8, 146.8, 0, 130.8, 98];
     const leadLine = [220, 261.6, 293.7, 329.6, 392, 329.6, 293.7, 261.6];
@@ -197,7 +227,7 @@ export class AudioSystem {
 
   public playPerfectDodge(): void {
     this.tone(660, 0.08, 'sine', 0.12);
-    setTimeout(() => this.tone(990, 0.16, 'triangle', 0.14), 60);
+    this.schedule(() => this.tone(990, 0.16, 'triangle', 0.14), 60);
   }
 
   public playBalloon(): void {
@@ -222,13 +252,13 @@ export class AudioSystem {
 
   public playKo(): void {
     this.sweep(520, 980, 0.14, 'triangle', 0.12);
-    setTimeout(() => this.sweep(660, 1320, 0.22, 'triangle', 0.12), 70);
+    this.schedule(() => this.sweep(660, 1320, 0.22, 'triangle', 0.12), 70);
   }
 
   public playMeatPickup(): void {
     this.tone(523, 0.08, 'triangle', 0.12);
-    setTimeout(() => this.tone(659, 0.08, 'triangle', 0.12), 65);
-    setTimeout(() => this.tone(784, 0.14, 'triangle', 0.14), 130);
+    this.schedule(() => this.tone(659, 0.08, 'triangle', 0.12), 65);
+    this.schedule(() => this.tone(784, 0.14, 'triangle', 0.14), 130);
   }
 
   public playPlayerHurt(): void {
@@ -242,7 +272,7 @@ export class AudioSystem {
 
   public playBossPhase(): void {
     this.sweep(220, 95, 0.35, 'sawtooth', 0.14);
-    setTimeout(() => this.sweep(330, 110, 0.35, 'sawtooth', 0.12), 140);
+    this.schedule(() => this.sweep(330, 110, 0.35, 'sawtooth', 0.12), 140);
   }
 
   public playGearSwitch(gear: 1 | 2 | 3 | 4 | 5): void {
@@ -254,11 +284,11 @@ export class AudioSystem {
       this.sweep(160, 90, 0.28, 'triangle', 0.15);
     } else if (gear === 4) {
       this.sweep(140, 520, 0.2, 'sawtooth', 0.13);
-      setTimeout(() => this.sweep(520, 180, 0.22, 'triangle', 0.13), 120);
+      this.schedule(() => this.sweep(520, 180, 0.22, 'triangle', 0.13), 120);
     } else {
       this.tone(523, 0.09, 'triangle', 0.12);
-      setTimeout(() => this.tone(659, 0.09, 'triangle', 0.12), 80);
-      setTimeout(() => this.tone(1046, 0.22, 'sine', 0.15), 160);
+      this.schedule(() => this.tone(659, 0.09, 'triangle', 0.12), 80);
+      this.schedule(() => this.tone(1046, 0.22, 'sine', 0.15), 160);
     }
   }
 

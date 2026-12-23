@@ -350,3 +350,56 @@ Date: 2026-12-22.
 - Added styles for the current HUD markup, including minimap, status bars, level bar, cooldowns, enemy panel, boss bar, objective, and bottom controls.
 - Added responsive HUD rules for phones and short landscape screens; updated Scenario 19 to assert the current HUD selectors stay in view with no overlaps.
 - Verified: typecheck, build, smoke, Scenario 19 (1280x720, 390x844, 844x390), and local visual check of gameplay on desktop and mobile.
+
+---
+
+# Luffy 3D — v5 Audit (2026-12-23)
+
+Scope: audit of changes made by other agents (flat repo layout, HUD CSS, instanced particles, ocean normals, level JSON) plus optimization, lore matching, bugs, codebase, and hygiene checks.
+
+## Findings and fixes
+
+| # | Area | Finding | Fix |
+|---|---|---|---|
+| 1 | Hygiene | `freebuff-sites-build/manifest.json` and `worker.js` were all NUL bytes (corrupt deploy folder) | Restored manifest JSON and worker copy from root `worker.js` |
+| 2 | Hygiene | `freebuff-sites-build/assets/` was stale (old JS `index-lQnm3bXe.js`); `dist/` older than source | Rebuilt with Vite and synced `dist/` to `freebuff-sites-build/assets/` (old hashed files removed) |
+| 3 | Hygiene | Empty leftover `luffy-app/` folder after flatten | Removed |
+| 4 | Hygiene | `index.html` had `lang="tr"` while every UI string is English | Changed to `lang="en"` |
+| 5 | Bug | `importSave()` dropped `bossGear5Awakened` (Gear 5 unlock lost on save import) | Pass the saved flag into `migrateProgress` |
+| 6 | Bug | `resetSave()` did not clear `bossGear5Awakened`, so Gear 5 stayed unlocked at LV 1 after reset | Clear the flag in `resetSave()` |
+| 7 | Bug | Hard mode boss tempo was lost on res pawn (`respawn()` restored unscaled `initialSmConfig`) | Added `Enemy.applyTempoScale()`, scales config and initial config; used by `Game` for hard mode |
+| 8 | Bug | `InputManager` drag-orbit check `pointerId === activePointers.size - 1` was wrong (multi-pointer drifting/stuck drag) | Track the pointer that started the drag (`dragPointerId`) |
+| 9 | Bug | `TouchControls` used one shared 50 ms debounce for all buttons, so two fingers pressing two buttons at once dropped the second press | Per-button debounce |
+| 10 | Bug | Some camp/boss spawns on Islands 1, 2, 4, 6 sit just outside `isLandAt()`, so water hazard could start inside a camp | Added `isSafeGroundAt()` (land + camp circles + boss arena) used by the water hazard check |
+| 11 | Bug | Island 6 lore says fishmen fight harder near the water, but the damage rule excluded theme `final` | Rule now includes theme `final` |
+| 12 | Bug | `player.gear5Awakened` was cleared by `Player.reset()` on island load and save import (HUD lost "AWAKENED G5") | Restore from `bossGear5Awakened` in `loadIsland()` and `importSaveText()` |
+| 13 | Lore | `IslandLore` boss names did not match boss display names (`Dockside Brute` vs Captain Brute; `Vice Admiral` vs Marine Vice Admiral) | Aligned to `Captain Brute` and `Marine Vice Admiral` |
+| 14 | Lore | `MoveCatalog`: typo "inflame" and duplicate `V (G3)` entry (Giant Pistol + G3 Giant Pistol Slam) | "inflate"; duplicate entry removed |
+| 15 | Optimization | `ParticleSystem.commitInstances()` allocated `new THREE.Quaternion()` per particle per frame | Cached identity quaternion; removed unnecessary `vertexColors` (instance colors work without it) |
+| 16 | Optimization | `CameraRig` occlusion created an array per obstacle per frame | Allocation-free slab test on X/Y/Z |
+| 17 | Optimization | HUD rebuilt all overhead HP bars and floating texts with `replaceChildren()` + `createElement()` every frame | Pooled DOM nodes; update in place; hide unused |
+| 18 | Optimization | HUD wrote ~15 `textContent`/dataset values every frame even when unchanged | `setText()` guard and dataset guards |
+| 19 | Optimization | `Game.fixedUpdate()` allocated a new `TouchQueue` every tick | Two queues swapped and reset in place |
+| 20 | Optimization | `VoyageDirector.updateDom()` ran 8 `querySelector()` calls per tick | Cached all overlay node references |
+| 21 | Optimization | `Projectile` allocated a `Vector3` per knife throw | Module-level temp vector |
+| 22 | Optimization | Music interval and AudioContext kept running while tab was hidden | `AudioSystem.setPageHidden()` stops music and suspends context; called from visibility handler |
+| 23 | General | Dead HUD code: hidden `Next Island` button (wired to hardcoded island 2), hidden end bounty, unused `lastComboRank` | Removed button and field; end poster now shows bounty; removed unused code |
+| 24 | General | Dead fields `Game.container`, `islandStartXpTotal`, `projOut`; duplicated hard-mode comment | Removed / tidied |
+| 25 | General | `rematch` snapshot was built every frame even when the Wanted panel was closed | Build only when `panel === 'wanted'` |
+
+## Not changed (noted)
+
+- `Game.ts` is still a large orchestrator (~2350 lines). Splitting it needs a separate refactor with full play-test coverage; not done here.
+- Camp circles near the coast sat on the beach slope visually; fixed in a later change (terrain is now level under camp circles and the boss arena, same zones as `isSafeGroundAt`; flat pad of about one grid cell plus a short blend to the beach slope; `ArenaBuilder.ts`).
+- Island 3 lore mentioned Sea-Prism Stone nets; fixed in a later change (diamond-mesh net panels with posts on open edges of the 8 camp platforms and boss platform; `ArenaBuilder.ts`, cove only, instanced meshes, walkways stay open).
+- Production (`https://luffy-3d.freebuff.site`) was redeployed after v5 with the current build (`index-CXO_uDLw.js`, `index-BAWd0jQ6.css`, `three-CaWbGu_A.js`). Live HTML and all three assets match local `dist/` by SHA-256.
+
+## Verification
+
+- `npm run typecheck` — PASS
+- `npm run build` — PASS (`dist/index.html` 0.86 kB, `index-BAWd0jQ6.css` 41.71 kB, `index-uOTDJT5C.js` 284.24 kB, `three-C2GRWqQx.js` 496.83 kB)
+- `npm run test:smoke` — PASS (0 console errors; title, settings, voyage, Islands 1-6, touch layout, Armament toggle)
+- `npm run test:play -- --only=16` — PASS (save migration, corrupt save, blocked storage)
+- `npm run test:play -- --only=19` — PASS (1280x720, 390x844, 844x390; no overlaps or out-of-view HUD/touch elements; corner clamps)
+- `dist/` and `freebuff-sites-build/assets/` are byte-identical (`diff -r` clean); `freebuff-sites-build/manifest.json` and `worker.js` restored and valid JSON/JS.
+- Full 21-scenario play test was NOT re-run after v5.

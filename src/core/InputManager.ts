@@ -7,6 +7,7 @@ export class InputManager {
   private rightClickQueued = false;
   private isPointerLocked = false;
   private isDragging = false;
+  private dragPointerId: number | null = null;
   private lastPointerX = 0;
   private lastPointerY = 0;
   // Multi-pointer tracking keyed by pointerId for IR multi-touch (10+ points).
@@ -202,6 +203,7 @@ export class InputManager {
     if (e.button === 0) {
       this.leftClickQueued = true;
       this.isDragging = true;
+      this.dragPointerId = e.pointerId;
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
     } else if (e.button === 2) {
@@ -215,8 +217,8 @@ export class InputManager {
     if (this.isPointerLocked) {
       this.mouseDeltaX += e.movementX;
       this.mouseDeltaY += e.movementY;
-    } else if (this.isDragging && e.pointerId === this.activePointers.size - 1) {
-      // Drag-orbit: use the first pressed pointer for delta.
+    } else if (this.isDragging && e.pointerId === this.dragPointerId) {
+      // Drag-orbit: only the pointer that started the drag moves the camera.
       this.mouseDeltaX += e.clientX - this.lastPointerX;
       this.mouseDeltaY += e.clientY - this.lastPointerY;
       this.lastPointerX = e.clientX;
@@ -226,14 +228,18 @@ export class InputManager {
 
   private handlePointerUp = (e: PointerEvent): void => {
     this.activePointers.delete(e.pointerId);
-    if (e.button === 0) {
+    if (e.button === 0 && e.pointerId === this.dragPointerId) {
       this.isDragging = false;
+      this.dragPointerId = null;
     }
   };
 
   private handlePointerCancel = (e: PointerEvent): void => {
     this.activePointers.delete(e.pointerId);
-    this.isDragging = false;
+    if (e.pointerId === this.dragPointerId) {
+      this.isDragging = false;
+      this.dragPointerId = null;
+    }
   };
 
   private handlePointerLockChange = (): void => {
@@ -249,6 +255,7 @@ export class InputManager {
     this.keys.clear();
     this.justPressedKeys.clear();
     this.isDragging = false;
+    this.dragPointerId = null;
     this.activePointers.clear();
   };
 }

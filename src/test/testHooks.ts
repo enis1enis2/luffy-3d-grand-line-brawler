@@ -192,7 +192,7 @@ export function installTestHooks(game: Game): void {
         return { level: 1, toast: g.toastMessage };
       }
       let cumulative = 0;
-      for (let l = 1; l < target - 1; l++) cumulative += xpForLevel(l);
+      for (let l = 1; l < target; l++) cumulative += xpForLevel(l);
       g.xpTotal = cumulative;
       g.powerLevel = target - 1;
       g.xpIntoLevel = xpForLevel(target - 1);
@@ -246,6 +246,8 @@ export function installTestHooks(game: Game): void {
     killBoss() {
       const boss = g.activeBoss ?? g.enemies.find((e: any) => e.isBoss && e.alive);
       if (!boss || !boss.alive) return { ok: false, reason: 'no living boss' };
+      // Dormant bosses are immune to hits in gameplay; wake first for direct test kills.
+      if (boss.dormant) boss.wake();
       if ('gear5ShieldUp' in boss) boss.gear5ShieldUp = false;
       const dir = new THREE.Vector3(0, 0, -1);
       const res = boss.receiveHit(boss.hp + 100000, dir, 0, g.player.position, true);

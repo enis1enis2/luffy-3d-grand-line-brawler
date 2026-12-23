@@ -38,6 +38,7 @@ export class TouchControls {
   private lastGearState = '';
   private lastArmamentState: boolean | null = null;
   private lastStanceState: boolean | null = null;
+  private lastMuteState: boolean | null = null;
   private readonly abort = new AbortController();
 
   constructor(container: HTMLElement, actions: TouchActions) {
@@ -112,14 +113,20 @@ export class TouchControls {
       this.onStickEnd,
       { signal: this.abort.signal },
     );
+    this.stickBase.addEventListener(
+      'lostpointercapture',
+      this.onStickEnd,
+      { signal: this.abort.signal },
+    );
 
     // Action button bindings — pointerdown covers touch/pen/mouse; mousedown
     // is kept as a fallback for programmatic MouseEvent dispatch (tests) and
     // browsers that synthesize mouse events without pointer events.
-    let lastPressTime = 0;
     const bind = (selector: string, fn: () => void) => {
       const btn = this.root.querySelector(selector);
       if (!btn) return;
+      // Per-button debounce: simultaneous multi-touch on two buttons still works.
+      let lastPressTime = 0;
       const handler = (e: Event) => {
         const now = performance.now();
         if (now - lastPressTime < 50) return;
@@ -162,6 +169,7 @@ export class TouchControls {
     const bindCam = (selector: string, dir: 'left' | 'right' | 'reset'): void => {
       const btn = this.root.querySelector(selector);
       if (!btn) return;
+      let lastPressTime = 0;
       const handler = (e: Event) => {
         const now = performance.now();
         if (now - lastPressTime < 50) return;
@@ -201,6 +209,12 @@ export class TouchControls {
       this.moveX = 0;
       this.moveY = 0;
       this.stickKnob.style.transform = 'translate(-50%, -50%)';
+      for (const [id, kind] of this.activePointers) {
+        if (kind === 'stick') {
+          try { this.stickBase.releasePointerCapture(id); } catch { /* not captured */ }
+          this.activePointers.delete(id);
+        }
+      }
     }
   }
 
@@ -242,6 +256,8 @@ export class TouchControls {
   }
 
   public setMuteState(muted: boolean): void {
+    if (muted === this.lastMuteState) return;
+    this.lastMuteState = muted;
     const btn = this.root.querySelector('[data-act="mute"]') as HTMLElement;
     if (!btn) return;
     btn.dataset.muted = muted ? '1' : '0';
@@ -252,6 +268,7 @@ export class TouchControls {
     // Only one pointer drives the stick at a time.
     if ([...this.activePointers.values()].includes('stick')) return;
     this.activePointers.set(e.pointerId, 'stick');
+    try { this.stickBase.setPointerCapture(e.pointerId); } catch { /* unsupported */ }
     const rect = this.stickBase.getBoundingClientRect();
     this.stickCenterX = rect.left + rect.width / 2;
     this.stickCenterY = rect.top + rect.height / 2;
@@ -267,6 +284,7 @@ export class TouchControls {
   private onStickEnd = (e: PointerEvent): void => {
     if (this.activePointers.get(e.pointerId) !== 'stick') return;
     this.activePointers.delete(e.pointerId);
+    try { this.stickBase.releasePointerCapture(e.pointerId); } catch { /* not captured */ }
     this.moveX = 0;
     this.moveY = 0;
     this.stickKnob.style.transform = 'translate(-50%, -50%)';

@@ -153,12 +153,13 @@ export interface MigratedProgress {
   xpTotal: number;
   xpIntoLevel: number;
   level: number;
+  bossGear5Awakened: boolean;
 }
 
 // DECISION: legacy { totalKos } saves migrate at 10 XP per old K.O. (conservative) inside try/catch.
 /** Convert old totalKos-only saves conservatively, and never throw on bad data. */
 export function migrateProgress(raw: unknown): MigratedProgress {
-  const out: MigratedProgress = { xpTotal: 0, xpIntoLevel: 0, level: 1 };
+  const out: MigratedProgress = { xpTotal: 0, xpIntoLevel: 0, level: 1, bossGear5Awakened: false };
   if (!raw || typeof raw !== 'object') return out;
   const rec = raw as Record<string, unknown>;
   if (typeof rec.xpTotal === 'number' && Number.isFinite(rec.xpTotal) && rec.xpTotal >= 0) {
@@ -167,6 +168,7 @@ export function migrateProgress(raw: unknown): MigratedProgress {
     // Legacy save: conservative 10 XP per old K.O.
     out.xpTotal = Math.floor(rec.totalKos) * 10;
   }
+  out.bossGear5Awakened = rec.bossGear5Awakened === true;
   let level = 1;
   let into = out.xpTotal;
   while (level < MAX_LEVEL && into >= xpForLevel(level)) {

@@ -12,7 +12,7 @@ const AUDIO_KEY = 'luffy_3d_audio';
 const LOG_KEY = 'luffy_3d_log';
 
 const ALL_ISLANDS: readonly IslandId[] = [1, 2, 3, 4, 5, 6];
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export interface ProgressRecord {
   totalKos: number;
@@ -21,6 +21,7 @@ export interface ProgressRecord {
   powerLevel: number;
   xpNeed: number;
   bounty: number;
+  bossGear5Awakened: boolean;
 }
 
 export interface BossRecord {
@@ -268,6 +269,7 @@ export function loadProgressRecord(): ProgressRecord {
       powerLevel: migrated.level,
       xpNeed: xpForLevel(migrated.level),
       bounty,
+      bossGear5Awakened: migrated.bossGear5Awakened,
     };
   } catch {
     return {
@@ -277,6 +279,7 @@ export function loadProgressRecord(): ProgressRecord {
       powerLevel: 1,
       xpNeed: xpForLevel(1),
       bounty: STARTING_BOUNTY,
+      bossGear5Awakened: false,
     };
   }
 }
@@ -291,6 +294,7 @@ export function saveProgressRecord(record: ProgressRecord): void {
         xpIntoLevel: record.xpIntoLevel,
         level: record.powerLevel,
         bounty: record.bounty,
+        bossGear5Awakened: record.bossGear5Awakened,
       }),
     );
   } catch {
@@ -324,7 +328,10 @@ export function importSave(text: string): SaveExport | null {
     const progress = value.progress;
     if (!Number.isFinite(progress.xpTotal)) return null;
     // Reconcile level and into-level XP from total XP so imported saves survive reload.
-    const migrated = migrateProgress({ xpTotal: Math.floor(positiveNumber(progress.xpTotal)) });
+    const migrated = migrateProgress({
+      xpTotal: Math.floor(positiveNumber(progress.xpTotal)),
+      bossGear5Awakened: progress.bossGear5Awakened === true,
+    });
     const powerLevel = migrated.level;
     const xpNeed = xpForLevel(powerLevel);
 
@@ -340,6 +347,7 @@ export function importSave(text: string): SaveExport | null {
           STARTING_BOUNTY,
           Math.floor(positiveNumber(progress.bounty, STARTING_BOUNTY)),
         ),
+        bossGear5Awakened: migrated.bossGear5Awakened,
       },
       clearedIslands: ALL_ISLANDS.filter((id) => value.clearedIslands!.includes(id)),
       bestScore: Math.floor(positiveNumber(value.bestScore)),
