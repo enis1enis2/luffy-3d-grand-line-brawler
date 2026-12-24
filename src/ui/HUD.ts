@@ -417,7 +417,8 @@ export class HUD {
     codeBtn.textContent = 'CODE';
     codeBtn.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:30;padding:6px 10px;font-size:12px;cursor:pointer;';
     codeBtn.addEventListener('click', () => {
-      const code = window.prompt('Enter cheat code:');
+      const id = localStorage.getItem('luffy-device-id') || '';
+      const code = window.prompt(`Your device ID: ${id}\n\nEnter cheat code:`);
       if (code) cb.onSubmitCode(code);
     });
     container.appendChild(codeBtn);
