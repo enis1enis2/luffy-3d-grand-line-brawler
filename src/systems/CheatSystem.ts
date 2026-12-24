@@ -38,6 +38,7 @@ export class CheatSystem {
 
   constructor(apiBase = 'https://luffy-cheat-api.enispolat64.workers.dev') {
     this.apiBase = apiBase;
+    getDeviceId(); // ensure device id exists
     this.load();
   }
 
