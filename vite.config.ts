@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  base: '/luffy-3d-grand-line-brawler/',
   server: {
     port: 5173,
     open: false,
