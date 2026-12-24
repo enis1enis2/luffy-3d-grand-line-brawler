@@ -64,6 +64,7 @@ import {
 } from './systems/Quality';
 import { CheatSystem } from './systems/CheatSystem';
 import { NetworkClient } from './multiplayer/NetworkClient';
+import { RemotePlayer } from './multiplayer/RemotePlayer';
 import {
   bountyForXp,
   computeXpGain,
@@ -200,6 +201,8 @@ export class Game {
   private readonly combat: CombatSystem;
   private readonly cheats: CheatSystem;
   private readonly net: NetworkClient;
+  private readonly remotePlayers = new Map<string, RemotePlayer>();
+  private multiplayerActive = false;
   private readonly hud: HUD;
   private readonly touch: TouchControls;
   private readonly loop: GameLoop;
@@ -704,12 +707,25 @@ export class Game {
         return;
       }
     }
-    this.net.connect(roomCode);
     this.net.onOpen = () => this.showToast(`CONNECTED TO ROOM ${roomCode}`, 2.0);
     this.net.onMessage = (m) => {
       if (m.type === 'player-joined') this.showToast(`PLAYER JOINED`, 1.2);
-      if (m.type === 'player-left') this.showToast(`PLAYER LEFT`, 1.2);
+      if (m.type === 'player-left') {
+        const rp = this.remotePlayers.get(m.id);
+        if (rp) { rp.dispose(this.scene); this.remotePlayers.delete(m.id); }
+        this.showToast(`PLAYER LEFT`, 1.2);
+      }
+      if (m.type === 'welcome') {
+        this.multiplayerActive = true;
+        this.net.isHost = m.host;
+      }
+      if (m.type === 'state' && m.from !== this.net.id) {
+        let rp = this.remotePlayers.get(m.from);
+        if (!rp) { rp = new RemotePlayer(m.from, 'Player', this.scene); this.remotePlayers.set(m.from, rp); }
+        rp.applyState(m.x, m.y, m.z, m.rot, m.hp);
+      }
     };
+    this.net.connect(roomCode);
     this.showToast(`JOINING ROOM ${roomCode}...`, 1.5);
   }
 
@@ -2012,6 +2028,10 @@ export class Game {
       this.lockedEnemy && this.lockedEnemy.alive ? this.lockedEnemy.position : null,
       this.waterActive,
     );
+    if (this.multiplayerActive) {
+      this.net.send({ type: 'state', x: this.player.position.x, y: this.player.position.y, z: this.player.position.z, rot: this.player.root.rotation.y, hp: this.player.hp, gear: this.player.gear } as any);
+      for (const rp of this.remotePlayers.values()) rp.update(dt);
+    }
     if (this.cheats.flags.godMode) this.player.hp = this.player.maxHp;
     if (this.cheats.flags.infiniteStamina) this.player.stamina = this.player.maxStamina;
     if (this.cheats.flags.infiniteHaki) this.player.haki = this.player.maxHaki;
