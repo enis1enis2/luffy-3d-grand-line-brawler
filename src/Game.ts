@@ -340,7 +340,8 @@ export class Game {
     this.xpNeed = progress.xpNeed;
     this.bounty = progress.bounty;
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: this.qualityEffective !== 'low', powerPreference: 'high-performance' });
+    // MSAA is costly on fill-rate-limited devices, so only the high profile enables it.
+    this.renderer = new THREE.WebGLRenderer({ antialias: this.qualityEffective === 'high', powerPreference: 'high-performance' });
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
@@ -605,7 +606,7 @@ export class Game {
     this.setQualitySetting(nextQualitySetting(this.qualitySetting));
   }
 
-  /** Auto mode steps down one level when gameplay stays below 28 FPS. */
+  /** Auto mode steps down one level when gameplay stays below 28 FPS for 1.5 s. */
   private trackAutoQuality(): void {
     if (
       this.qualitySetting !== 'auto' ||
@@ -625,7 +626,7 @@ export class Game {
     }
     this.autoQualityFrames += 1;
     const elapsed = now - this.autoQualityAnchor;
-    if (elapsed < 3500) return;
+    if (elapsed < 1500) return;
     const fps = (this.autoQualityFrames * 1000) / elapsed;
     this.autoQualityAnchor = now;
     this.autoQualityFrames = 0;
@@ -2178,8 +2179,11 @@ export class Game {
     out.onScreen = this.tmpProj.z > -1 && this.tmpProj.z < 1;
   }
 
-  private render = (_alpha: number, frameDt: number): void => {
-    this.fpsSmooth = this.fpsSmooth + (1 / Math.max(frameDt, 0.001) - this.fpsSmooth) * 0.08;
+  private render = (_alpha: number, _frameDt: number, rawFrameDt: number): void => {
+    // FPS uses the real frame time, because the clamped frameDt cannot go below 20 FPS.
+    // A time-based smoothing (~0.35 s) settles quickly to the true rate.
+    const fpsDt = Math.min(Math.max(rawFrameDt, 0.001), 1);
+    this.fpsSmooth += (1 / fpsDt - this.fpsSmooth) * (1 - Math.exp(-fpsDt / 0.35));
     this.trackAutoQuality();
 
     if (this.screen === 'VOYAGE' && this.voyage.scene3d && this.voyage.camera) {
