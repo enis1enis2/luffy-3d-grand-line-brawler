@@ -63,6 +63,7 @@ import {
   type QualitySetting,
 } from './systems/Quality';
 import { CheatSystem } from './systems/CheatSystem';
+import { NetworkClient } from './multiplayer/NetworkClient';
 import {
   bountyForXp,
   computeXpGain,
@@ -198,6 +199,7 @@ export class Game {
   private readonly particles: ParticleSystem;
   private readonly combat: CombatSystem;
   private readonly cheats: CheatSystem;
+  private readonly net: NetworkClient;
   private readonly hud: HUD;
   private readonly touch: TouchControls;
   private readonly loop: GameLoop;
@@ -412,6 +414,7 @@ export class Game {
 
     this.combat = new CombatSystem(this.particles, this.cameraRig, createCombatCallbacks(handlerHost));
     this.cheats = new CheatSystem();
+    this.net = new NetworkClient();
     this.haki = new HakiEffects({
       scene: this.scene,
       audio: this.audio,
@@ -477,6 +480,7 @@ export class Game {
       onStartRematch: (island, rush) => this.startRematch(island, rush),
       onOpenWanted: () => this.openWanted(),
       onSubmitCode: (code) => this.submitCode(code),
+      onOpenMultiplayer: (code) => this.openMultiplayer(code),
     });
 
     this.voyage = new VoyageDirector(container);
@@ -686,6 +690,27 @@ export class Game {
   private async submitCode(code: string): Promise<void> {
     const result = await this.cheats.redeem(code);
     this.showToast(result.message, 1.5);
+  }
+
+  private async openMultiplayer(code: string): Promise<void> {
+    let roomCode = code.trim().toUpperCase();
+    if (!roomCode) {
+      try {
+        const res = await fetch('https://luffy-multiplayer.enispolat64.workers.dev/lobby/create', { method: 'POST' });
+        const data = await res.json();
+        roomCode = data.code;
+      } catch {
+        this.showToast('NETWORK ERROR', 1.5);
+        return;
+      }
+    }
+    this.net.connect(roomCode);
+    this.net.onOpen = () => this.showToast(`CONNECTED TO ROOM ${roomCode}`, 2.0);
+    this.net.onMessage = (m) => {
+      if (m.type === 'player-joined') this.showToast(`PLAYER JOINED`, 1.2);
+      if (m.type === 'player-left') this.showToast(`PLAYER LEFT`, 1.2);
+    };
+    this.showToast(`JOINING ROOM ${roomCode}...`, 1.5);
   }
 
   private closePanel(): void {

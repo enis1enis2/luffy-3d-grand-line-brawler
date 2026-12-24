@@ -86,6 +86,7 @@ export interface HudCallbacks {
   onStartRematch: (island: IslandId, rush: boolean) => void;
   onOpenWanted: () => void;
   onSubmitCode: (code: string) => void;
+  onOpenMultiplayer: (code: string) => void;
 }
 
 export interface HudSnapshot {
@@ -422,6 +423,16 @@ export class HUD {
       if (code) cb.onSubmitCode(code);
     });
     container.appendChild(codeBtn);
+
+    const mpBtn = document.createElement('button');
+    mpBtn.type = 'button';
+    mpBtn.textContent = 'MP';
+    mpBtn.style.cssText = 'position:fixed;bottom:12px;right:70px;z-index:30;padding:6px 10px;font-size:12px;cursor:pointer;';
+    mpBtn.addEventListener('click', () => {
+      const code = window.prompt('Enter room code (or leave blank to create):');
+      cb.onOpenMultiplayer(code || '');
+    });
+    container.appendChild(mpBtn);
 
     this.islandTag = this.root.querySelector('[data-island-tag]')!;
     this.hpFill = this.root.querySelector('[data-hp]')!;
