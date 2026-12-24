@@ -85,6 +85,7 @@ export interface HudCallbacks {
   onBriefingContinue: () => void;
   onStartRematch: (island: IslandId, rush: boolean) => void;
   onOpenWanted: () => void;
+  onSubmitCode: (code: string) => void;
 }
 
 export interface HudSnapshot {
@@ -410,6 +411,16 @@ export class HUD {
     `;
 
     container.appendChild(this.root);
+
+    const codeBtn = document.createElement('button');
+    codeBtn.type = 'button';
+    codeBtn.textContent = 'CODE';
+    codeBtn.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:30;padding:6px 10px;font-size:12px;cursor:pointer;';
+    codeBtn.addEventListener('click', () => {
+      const code = window.prompt('Enter cheat code:');
+      if (code) cb.onSubmitCode(code);
+    });
+    container.appendChild(codeBtn);
 
     this.islandTag = this.root.querySelector('[data-island-tag]')!;
     this.hpFill = this.root.querySelector('[data-hp]')!;

@@ -62,6 +62,7 @@ import {
   type QualityLevel,
   type QualitySetting,
 } from './systems/Quality';
+import { CheatSystem } from './systems/CheatSystem';
 import {
   bountyForXp,
   computeXpGain,
@@ -196,6 +197,7 @@ export class Game {
   private readonly pickups: MeatPickup[] = [];
   private readonly particles: ParticleSystem;
   private readonly combat: CombatSystem;
+  private readonly cheats: CheatSystem;
   private readonly hud: HUD;
   private readonly touch: TouchControls;
   private readonly loop: GameLoop;
@@ -409,6 +411,7 @@ export class Game {
     this.player.setMaxUnlockedGear(getMaxUnlockedGear(this.powerLevel, this.bossGear5Awakened));
 
     this.combat = new CombatSystem(this.particles, this.cameraRig, createCombatCallbacks(handlerHost));
+    this.cheats = new CheatSystem();
     this.haki = new HakiEffects({
       scene: this.scene,
       audio: this.audio,
@@ -473,6 +476,7 @@ export class Game {
       onBriefingContinue: () => this.startBriefedIsland(),
       onStartRematch: (island, rush) => this.startRematch(island, rush),
       onOpenWanted: () => this.openWanted(),
+      onSubmitCode: (code) => this.submitCode(code),
     });
 
     this.voyage = new VoyageDirector(container);
@@ -679,6 +683,11 @@ export class Game {
     this.panel = 'wanted';
   }
 
+  private async submitCode(code: string): Promise<void> {
+    const result = await this.cheats.redeem(code);
+    this.showToast(result.message, 1.5);
+  }
+
   private closePanel(): void {
     if (this.panel === 'briefing') {
       this.panel = null;
@@ -842,7 +851,7 @@ export class Game {
   }
 
   private startRematch(island: IslandId, rush: boolean): void {
-    if (!this.clearedIslands.includes(island)) {
+    if (rush && !this.clearedIslands.includes(island)) {
       this.showToast('CLEAR THIS ISLAND FIRST', 1.1);
       return;
     }
@@ -1978,6 +1987,14 @@ export class Game {
       this.lockedEnemy && this.lockedEnemy.alive ? this.lockedEnemy.position : null,
       this.waterActive,
     );
+    if (this.cheats.flags.godMode) this.player.hp = this.player.maxHp;
+    if (this.cheats.flags.infiniteStamina) this.player.stamina = this.player.maxStamina;
+    if (this.cheats.flags.infiniteHaki) this.player.haki = this.player.maxHaki;
+    if (this.cheats.flags.maxLevel && this.powerLevel < 99) {
+      this.powerLevel = 99;
+      this.player.applyPowerLevel(this.powerLevel);
+    }
+    if (this.cheats.flags.allGears) this.player.setMaxUnlockedGear(5);
 
     // Water hazard: 3-second sinking timer with Rescue prompt.
     if (this.waterActive) {
