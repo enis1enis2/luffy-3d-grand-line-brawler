@@ -14,6 +14,7 @@ interface Particle {
 export class ParticleSystem {
   private readonly group = new THREE.Group();
   private readonly particles: Particle[] = [];
+  private readonly particlePool: Particle[] = [];
   private readonly sphereGeo = new THREE.SphereGeometry(0.16, 7, 7);
   private readonly maxParticles = 96;
   private qualityScale = 1;
@@ -49,6 +50,7 @@ export class ParticleSystem {
 
   /** Return active particles to the pool. Used by tests between quality samples. */
   public clearActive(): void {
+    for (const p of this.particles) this.particlePool.push(p);
     this.particles.length = 0;
     this.instMesh.count = 0;
     this.instMesh.instanceMatrix.needsUpdate = true;
@@ -72,19 +74,29 @@ export class ParticleSystem {
       const phi = Math.random() * Math.PI * 0.65;
       const s = speed * (0.45 + Math.random() * 0.75);
 
-      this.particles.push({
-        pos: origin.clone(),
-        vel: new THREE.Vector3(
-          Math.cos(theta) * Math.sin(phi) * s,
-          Math.cos(phi) * s * 0.9 + 1.5,
-          Math.sin(theta) * Math.sin(phi) * s,
-        ),
+      const pooled = this.particlePool.pop();
+      const p: Particle = pooled ?? {
+        pos: new THREE.Vector3(),
+        vel: new THREE.Vector3(),
         life: 0,
-        maxLife: 0.28 + Math.random() * 0.28,
+        maxLife: 0,
         scaleStart: scale,
         gravity,
-        color: color.clone(),
-      });
+        color: color,
+      };
+      p.pos.copy(origin);
+      p.vel.set(
+        Math.cos(theta) * Math.sin(phi) * s,
+        Math.cos(phi) * s * 0.9 + 1.5,
+        Math.sin(theta) * Math.sin(phi) * s,
+      );
+      p.life = 0;
+      p.maxLife = 0.28 + Math.random() * 0.28;
+      p.scaleStart = scale;
+      p.gravity = gravity;
+      p.color = color;
+
+      this.particles.push(p);
     }
     this.commitInstances();
   }
@@ -95,8 +107,11 @@ export class ParticleSystem {
       const p = this.particles[i];
       p.life += dt;
       if (p.life >= p.maxLife) {
+        this.particlePool.push(p);
         const last = this.particles[this.particles.length - 1];
-        this.particles[i] = last;
+        if (i !== this.particles.length - 1) {
+          this.particles[i] = last;
+        }
         this.particles.pop();
         dirty = true;
         continue;
@@ -129,5 +144,6 @@ export class ParticleSystem {
     disposeObject3D(this.group);
     this.group.clear();
     this.particles.length = 0;
+    this.particlePool.length = 0;
   }
 }

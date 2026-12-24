@@ -59,7 +59,7 @@ export function resolveEntityObstacles(
  * DECISION: clamp as a square so the whole island footprint stays walkable.
  */
 export function clampToArena(pos: THREE.Vector3, radius: number, arenaRadius: number): void {
-  const max = arenaRadius - radius - 0.65;
+  const max = Math.max(0, arenaRadius - radius - 0.65);
   pos.x = THREE.MathUtils.clamp(pos.x, -max, max);
   pos.z = THREE.MathUtils.clamp(pos.z, -max, max);
 }

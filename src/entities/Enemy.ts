@@ -224,12 +224,17 @@ export abstract class Enemy {
     _breaksShield: boolean,
   ): HitResult {
     if (!this.alive || this.dormant) {
-      return { applied: false, blocked: false, shieldBroken: false, killed: false, damageDealt: 0 };
+      return { applied: false, blocked: false, shieldBroken: false, killed: false, damageDealt: 0, sneak: false };
     }
 
     // DECISION: sneak attack = +50% damage while IDLE; hitting RETURN pulls enemy back to ALERTED.
     const wasIdle = this.sm.state === 'IDLE';
     const finalAmount = wasIdle ? Math.round(amount * 1.5) : amount;
+
+    // DECISION: no haki, particles, or feedback on non-positive/non-finite damage (armor reduced to 0, NaN, etc.).
+    if (!Number.isFinite(finalAmount) || finalAmount <= 0) {
+      return { applied: false, blocked: false, shieldBroken: false, killed: false, damageDealt: 0, sneak: false };
+    }
 
     this.hp = Math.max(0, this.hp - finalAmount);
     this.hitFlash = 0.16;
@@ -329,6 +334,8 @@ export abstract class Enemy {
     if (this._returnHomeCooldown > 0) this._returnHomeCooldown = Math.max(0, this._returnHomeCooldown - dt);
     if (this.stunTimer > 0) {
       this.stunTimer = Math.max(0, this.stunTimer - dt);
+      // DECISION: Conqueror's Burst stun (2.6 s) holds STAGGER while active; regular shield-break
+      // staggers have stunTimer = 0 and still honor their shorter staggerDuration.
       if (this.sm.state === 'STAGGER') this.sm.stateTimer = 0;
     }
 
@@ -476,7 +483,7 @@ export abstract class Enemy {
       }
 
       if (this.lockRing.visible) {
-        const pulseScale = 1 + Math.sin(performance.now() * 0.008) * 0.08;
+        const pulseScale = 1 + Math.sin(this.idleTime * 8) * 0.08;
         this.lockRing.scale.setScalar(pulseScale);
       }
     }

@@ -3,6 +3,7 @@ export class InputManager {
   private justPressedKeys = new Set<string>();
   private mouseDeltaX = 0;
   private mouseDeltaY = 0;
+  private readonly mouseDeltaOut = { dx: 0, dy: 0 };
   private leftClickQueued = false;
   private rightClickQueued = false;
   private isPointerLocked = false;
@@ -87,10 +88,11 @@ export class InputManager {
   }
 
   public consumeMouseDelta(): { dx: number; dy: number } {
-    const out = { dx: this.mouseDeltaX, dy: this.mouseDeltaY };
+    this.mouseDeltaOut.dx = this.mouseDeltaX;
+    this.mouseDeltaOut.dy = this.mouseDeltaY;
     this.mouseDeltaX = 0;
     this.mouseDeltaY = 0;
-    return out;
+    return this.mouseDeltaOut;
   }
 
   /** Returns the most recent pointer position for a given pointerId, or null. */
@@ -199,7 +201,13 @@ export class InputManager {
 
   private handlePointerDown = (e: PointerEvent): void => {
     e.preventDefault();
-    this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const existing = this.activePointers.get(e.pointerId);
+    if (existing) {
+      existing.x = e.clientX;
+      existing.y = e.clientY;
+    } else {
+      this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
     if (e.button === 0) {
       this.leftClickQueued = true;
       this.isDragging = true;
@@ -213,7 +221,13 @@ export class InputManager {
 
   private handlePointerMove = (e: PointerEvent): void => {
     e.preventDefault();
-    this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const existing = this.activePointers.get(e.pointerId);
+    if (existing) {
+      existing.x = e.clientX;
+      existing.y = e.clientY;
+    } else {
+      this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
     if (this.isPointerLocked) {
       this.mouseDeltaX += e.movementX;
       this.mouseDeltaY += e.movementY;

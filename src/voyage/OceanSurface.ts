@@ -13,6 +13,7 @@ export class OceanSurface {
   private readonly shoreFoam: THREE.Mesh[] = [];
   private readonly basePositions: Float32Array;
   private readonly posAttr: THREE.BufferAttribute;
+  private shader: { uniforms: Record<string, { value: unknown }> } | null = null;
   private readonly foamGeo = new THREE.SphereGeometry(1, 8, 6);
   private readonly quality: QualityLevel;
   private readonly skipNormals: boolean;
@@ -27,11 +28,29 @@ export class OceanSurface {
     geo.rotateX(-Math.PI / 2);
     this.basePositions = (geo.attributes.position.array as Float32Array).slice();
     this.posAttr = geo.attributes.position as THREE.BufferAttribute;
+    void this.basePositions;
+    void this.posAttr;
     this.material = new THREE.MeshStandardMaterial({
       color: '#0e7490',
       roughness: 0.22,
       metalness: 0.15,
     });
+    this.material.onBeforeCompile = (shader) => {
+      shader.uniforms.time = { value: 0 };
+      shader.vertexShader = shader.vertexShader.replace(
+        'void main() {',
+        'uniform float time;\nvoid main() {',
+      );
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         float _wave = sin(transformed.x * 0.075 + time * 1.15) * 0.34
+                    + sin(transformed.z * 0.095 + time * 1.6) * 0.24
+                    + sin((transformed.x + transformed.z) * 0.04 + time * 0.8) * 0.18;
+         transformed.y += _wave;`,
+      );
+      this.shader = shader;
+    };
     this.mesh = new THREE.Mesh(geo, this.material);
     this.mesh.position.y = 0;
     this.mesh.receiveShadow = true;
@@ -77,24 +96,15 @@ export class OceanSurface {
     reduceMotion: boolean,
   ): void {
     if (!reduceMotion && this.quality !== 'low') {
-      const pos = this.posAttr;
-      const count = pos.count;
-      for (let i = 0; i < count; i++) {
-        const x = this.basePositions[i * 3];
-        const z = this.basePositions[i * 3 + 2];
-        const y =
-          Math.sin(x * 0.075 + time * 1.15) * 0.34 +
-          Math.sin(z * 0.095 + time * 1.6) * 0.24 +
-          Math.sin((x + z) * 0.04 + time * 0.8) * 0.18;
-        pos.setY(i, y);
+      // Vertex displacement is now done in the vertex shader (see onBeforeCompile).
+      // Only the time uniform needs updating here; no per-vertex CPU work.
+      if (this.shader) {
+        (this.shader.uniforms.time as { value: number }).value = time;
       }
-      pos.needsUpdate = true;
-      // Normals are recomputed for lighting only when waves move.
-      // High: every frame. Medium: every 2nd frame. Low: never.
-      if (!this.skipNormals && this.quality === 'high') {
-        this.mesh.geometry.computeVertexNormals();
-      } else if (!this.skipNormals && this.quality === 'medium') {
-        this.normalFrame = (this.normalFrame + 1) % 2;
+      // Normals are recomputed for lighting only occasionally.
+      // Low: never. Medium/High: every 4th frame.
+      if (!this.skipNormals) {
+        this.normalFrame = (this.normalFrame + 1) % 4;
         if (this.normalFrame === 0) {
           this.mesh.geometry.computeVertexNormals();
         }
@@ -130,7 +140,5 @@ export class OceanSurface {
 
   public dispose(): void {
     disposeObject3D(this.group);
-    this.foamGeo.dispose();
-    this.material.dispose();
   }
 }

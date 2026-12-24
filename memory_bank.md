@@ -185,4 +185,18 @@ Other agents flattened the repo to the root, changed HUD CSS positions, added `I
 | Optimization | Audio music kept running while tab hidden | `AudioSystem.setPageHidden()` stops music and suspends context |
 | General | Dead HUD code: hidden `Next Island` button, hidden end bounty, unused `lastComboRank`; dead `container`/`islandStartXpTotal`/`projOut` fields | Removed dead code; end poster now shows bounty |
 
-Verification: `npm run typecheck` PASS; `npm run build` PASS (`index-uOTDJT5C.js`, `index-BAWd0jQ6.css`, `three-C2GRWqQx.js`); `npm run test:smoke` PASS (0 console errors); play scenarios 16 (save) and 19 (viewports) PASS. Full 21-scenario play test was not re-run after v5. Production was redeployed after v5 with bundle `index-CXO_uDLw.js`; live HTML and assets match local `dist/` by SHA-256.
+Verification: `npm run typecheck` PASS; `npm run build` PASS (`index-CXO_uDLw.js`, `index-BAWd0jQ6.css`, `three-CaWbGu_A.js`); `npm run test:smoke` PASS (0 console errors); play scenarios 16 (save) and 19 (viewports) PASS. Full 21-scenario play test was not re-run after v5. Production was redeployed after v5 with bundle `index-CXO_uDLw.js`; live HTML and assets match local `dist/` by SHA-256.
+
+## Audit v6 (2026-12-24)
+
+Hardening pass over the uncommitted v6 changes in `src/`; details in `CHANGELOG-NEXT.md` ("Luffy 3D — v6 Audit Hardening").
+
+| Area | Fix |
+|---|---|
+| Combat | Non-positive/non-finite damage rejected in `Enemy.receiveHit`; `Player.takeDamage` clamps; sneak derived only from `res.sneak` (IDLE), removing false sneak on RETURN; finite hit-stop guard; projectile zero-velocity fallback; gatling tick remainder drained |
+| Conqueror stun | STAGGER held for 2.6 s while `stunTimer > 0`; shield-break staggers keep their shorter `staggerDuration` |
+| Save / collision | `importSave` requires numeric `version` and accepts legacy `totalKos`-only saves; `clampToArena` floor 0 |
+| Disposal / hygiene | `BossFactory` disposes replaced boss root; `OceanSurface.dispose` no double-dispose; `Game.container` kept + documented for `testHooks.getDisposeDiagnostics()`; shared `lerpAngle`; dead `void speedFactor` removed |
+| Optimization | Reusable HUD DTO pools, `ParticleSystem` particle pool, in-place `InputManager` pointer/delta objects, ocean normals every 2nd frame on medium/high |
+
+Verification: `npm run build` (typecheck + Vite) PASS (`index-Dhto56nP.js`, `index-BAWd0jQ6.css`, `three-CaWbGu_A.js`); `npm run test:smoke` PASS (0 console errors); full `npm run test:play` **21/21 PASS**, 0 console errors, 51 screenshots. `dist/` and `freebuff-sites-build/assets/` byte-identical (SHA-256). Live site still serves v5 (`index-CXO_uDLw.js`); v6 deploy from `freebuff-sites-build` is manual. Changes uncommitted (no commit/push without user request).

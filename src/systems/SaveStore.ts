@@ -323,13 +323,16 @@ export function importSave(text: string): SaveExport | null {
     const raw: unknown = JSON.parse(text);
     if (!raw || typeof raw !== 'object') return null;
     const value = raw as Partial<SaveExport>;
-    if (typeof value.version === 'number' && value.version > SAVE_VERSION) return null;
+    if (typeof value.version !== 'number' || value.version > SAVE_VERSION) return null;
     if (!value.progress || !Array.isArray(value.clearedIslands)) return null;
     const progress = value.progress;
-    if (!Number.isFinite(progress.xpTotal)) return null;
-    // Reconcile level and into-level XP from total XP so imported saves survive reload.
+    const xpTotalFinite = Number.isFinite(progress.xpTotal);
+    const totalKosFinite = Number.isFinite(progress.totalKos);
+    if (!xpTotalFinite && !totalKosFinite) return null;
+    // Reconcile level and into-level XP from total XP (or legacy totalKos) so imported saves survive reload.
     const migrated = migrateProgress({
-      xpTotal: Math.floor(positiveNumber(progress.xpTotal)),
+      ...(xpTotalFinite ? { xpTotal: Math.floor(progress.xpTotal) } : {}),
+      totalKos: totalKosFinite ? Math.floor(progress.totalKos) : 0,
       bossGear5Awakened: progress.bossGear5Awakened === true,
     });
     const powerLevel = migrated.level;

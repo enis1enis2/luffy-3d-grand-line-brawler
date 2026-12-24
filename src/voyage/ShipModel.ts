@@ -127,35 +127,39 @@ export class ShipModel {
     this.body.position.y = 0;
   }
 
+  private sailFrame = 0;
+
   public animate(time: number, speedFactor: number, reduceMotion: boolean): void {
     if (!reduceMotion) {
       this.body.position.y = Math.sin(time * 1.25) * 0.2 * speedFactor;
       this.body.rotation.z = Math.sin(time * 0.85) * 0.035 * speedFactor;
       this.body.rotation.x = Math.sin(time * 1.05 + 0.5) * 0.022 * speedFactor;
 
-      // Billowing sail
-      const sailPos = this.sailMesh.geometry.attributes.position as THREE.BufferAttribute;
-      const sw = 4.9;
-      for (let i = 0; i < sailPos.count; i++) {
-        const x = this.sailBase[i * 3];
-        const y = this.sailBase[i * 3 + 1];
-        const edge = 1 - Math.abs(x) / (sw * 0.5);
-        const bulge = Math.sin(((x + sw * 0.5) / sw) * Math.PI) * 0.62 * Math.max(0.15, edge);
-        sailPos.setZ(i, bulge + Math.sin(time * 2.4 + x * 1.4 + y * 0.7) * 0.12);
-      }
-      sailPos.needsUpdate = true;
+      // Billowing sail — update vertex buffers every 2nd frame to halve CPU cost.
+      this.sailFrame = (this.sailFrame + 1) % 2;
+      if (this.sailFrame === 0) {
+        const sailPos = this.sailMesh.geometry.attributes.position as THREE.BufferAttribute;
+        const sw = 4.9;
+        for (let i = 0; i < sailPos.count; i++) {
+          const x = this.sailBase[i * 3];
+          const y = this.sailBase[i * 3 + 1];
+          const edge = 1 - Math.abs(x) / (sw * 0.5);
+          const bulge = Math.sin(((x + sw * 0.5) / sw) * Math.PI) * 0.62 * Math.max(0.15, edge);
+          sailPos.setZ(i, bulge + Math.sin(time * 2.4 + x * 1.4 + y * 0.7) * 0.12);
+        }
+        sailPos.needsUpdate = true;
 
-      // Flag flutter
-      const flagPos = this.flagMesh.geometry.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < flagPos.count; i++) {
-        const x = this.flagBase[i * 3];
-        flagPos.setZ(i, Math.sin(time * 6 + x * 3.2) * 0.16 * (0.4 + (x + 0.95) / 1.9));
+        // Flag flutter
+        const flagPos = this.flagMesh.geometry.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < flagPos.count; i++) {
+          const x = this.flagBase[i * 3];
+          flagPos.setZ(i, Math.sin(time * 6 + x * 3.2) * 0.16 * (0.4 + (x + 0.95) / 1.9));
+        }
+        flagPos.needsUpdate = true;
       }
-      flagPos.needsUpdate = true;
 
       this.figurehead.position.y = 2.35 + Math.sin(time * 1.6) * 0.08;
     }
-    void speedFactor;
   }
 
   public dispose(): void {

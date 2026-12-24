@@ -140,7 +140,6 @@ export class CombatSystem {
             reduced = true;
           }
 
-          const wasIdle = enemy.state === 'IDLE' || enemy.state === 'RETURN';
           const res = enemy.receiveHit(
             damage,
             this.tmpDir,
@@ -148,7 +147,7 @@ export class CombatSystem {
             player.position,
             breaks,
           );
-          const sneak = Boolean(res.sneak ?? wasIdle);
+          const sneak = res.sneak ?? false;
           const shownDamage = res.damageDealt;
 
           this.tmpHitPos.set(enemy.position.x, enemyCenterY, enemy.position.z);
@@ -197,9 +196,8 @@ export class CombatSystem {
             }
 
             // Giant Smash carries a heavier hit-stop
-            const baseHitStop = res.killed
-              ? Math.max(0.095, activeHit.hitStop)
-              : activeHit.hitStop;
+            const hitStop = Number.isFinite(activeHit.hitStop) ? activeHit.hitStop : 0.095;
+            const baseHitStop = res.killed ? Math.max(0.095, hitStop) : hitStop;
             this.hitStopTimer = Math.max(this.hitStopTimer, baseHitStop);
             this.cameraRig.triggerShake(
               res.killed ? 0.28 : heavy ? (activeHit.gear === 3 ? 0.34 : 0.28) : 0.14,
@@ -277,7 +275,9 @@ export class CombatSystem {
           );
           if (dist <= p.radius + enemy.radius + 0.35) {
             p.alive = false;
-            this.tmpDir.set(p.velocity.x, 0, p.velocity.z).normalize();
+            this.tmpDir.set(p.velocity.x, 0, p.velocity.z);
+            if (this.tmpDir.lengthSq() < 0.01) this.tmpDir.set(0, 0, -1);
+            this.tmpDir.normalize();
             let damage = p.kind === 'cannonball' ? 58 : 34;
             let reduced = false;
             if (enemy.kind === 'tidal_emperor') {
@@ -294,9 +294,8 @@ export class CombatSystem {
             // Reflected shots are not Gear 5 hits, so they cannot break the Tidal Emperor aura.
             const breaksAura =
               enemy.kind === 'tidal_emperor' && (enemy as TidalEmperor).gear5ShieldUp ? false : true;
-            const wasIdle = enemy.state === 'IDLE' || enemy.state === 'RETURN';
             const res = enemy.receiveHit(damage, this.tmpDir, 15, player.position, breaksAura);
-            const sneak = Boolean(res.sneak ?? wasIdle);
+            const sneak = res.sneak ?? false;
             const shownDamage = res.damageDealt;
 
             this.particles.spawnBurst(p.position, 14, '#facc15', 7, 1.05);

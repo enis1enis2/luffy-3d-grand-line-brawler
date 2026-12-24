@@ -252,7 +252,7 @@ export function buildArena(scene: THREE.Scene, level: LevelData, qualityLevel: Q
       }
       pos.setY(i, y);
       if (y < -0.5) tmpColor.copy(seabedColor);
-      else if (r > coastR - 4.5) tmpColor.copy(sandColor).lerp(groundColor, 0.15);
+      else if (r > coastR - 4.5 && r <= coastR) tmpColor.copy(sandColor).lerp(groundColor, 0.15);
       else tmpColor.copy(groundColor).lerp(sandColor, Math.max(0, 1 - r / 10) * 0.25);
       colors[i * 3] = tmpColor.r;
       colors[i * 3 + 1] = tmpColor.g;

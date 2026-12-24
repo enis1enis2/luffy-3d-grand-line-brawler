@@ -9,6 +9,7 @@ import { StormCaptain } from '../entities/StormCaptain';
 import { TidalEmperor } from '../entities/TidalEmperor';
 import type { Player } from '../entities/Player';
 import type { AudioSystem } from './AudioSystem';
+import { disposeObject3D } from './Dispose';
 import type { ParticleSystem } from './ParticleSystem';
 
 const BOSS_BASE_HP: Partial<Record<EnemyKind, number>> = {
@@ -246,6 +247,10 @@ class BossFactory {
         throw new Error(`Unknown boss kind: ${spawn.kind}`);
     }
 
+    if (this.activeBoss) {
+      this.activeBoss.root.parent?.remove(this.activeBoss.root);
+      disposeObject3D(this.activeBoss.root);
+    }
     this.activeBoss = boss;
     return boss;
   }

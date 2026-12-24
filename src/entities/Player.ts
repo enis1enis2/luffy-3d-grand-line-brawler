@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ActiveAttackHit, AttackKind, Gear4Stance, GearLevel, ObstacleDef } from '../core/types';
 import { clampToArena, resolveEntityObstacles } from '../systems/Collision';
+import { lerpAngle } from './Enemy';
 
 export type AttackPhase = 'IDLE' | 'CHARGE' | 'EXTEND' | 'HOLD' | 'RETRACT';
 
@@ -598,7 +599,8 @@ export class Player {
       }
     }
     const before = this.hp;
-    this.hp = Math.max(0, before - Math.round(amount * mult));
+    const safeAmount = Number.isFinite(amount) && amount > 0 ? amount : 0;
+    this.hp = Math.max(0, before - Math.round(safeAmount * mult));
     this.lastDamageTaken = before - this.hp;
     this.hurtFlash = 0.2;
     this.invulnTimer = 0.38;
@@ -1314,10 +1316,11 @@ export class Player {
     this.rightArm.visible = false;
     this.gatlingGroup.visible = true;
 
-    // Multi-hit ticks: faster 0.07 s ticks in Gear 2 Jet Gatling.
+    // Multi-hit ticks: faster 0.07 s ticks in Gear 2 Jet Gatling. Drain the remainder so a large dt
+    // doesn't lose ticks.
     this.gatlingTickTimer += dt;
-    if (this.gatlingTickTimer >= tick) {
-      this.gatlingTickTimer = 0;
+    while (this.gatlingTickTimer >= tick) {
+      this.gatlingTickTimer -= tick;
       this.attackId += 1;
       this.callbacks.onGatlingTick?.();
     }
@@ -1463,11 +1466,4 @@ export class Player {
       this.callbacks.onGearChange?.(1, this.gear4Stance);
     }
   }
-}
-
-function lerpAngle(a: number, b: number, t: number): number {
-  let diff = b - a;
-  while (diff > Math.PI) diff -= Math.PI * 2;
-  while (diff < -Math.PI) diff += Math.PI * 2;
-  return a + diff * t;
 }

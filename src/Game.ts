@@ -226,6 +226,8 @@ export class Game {
   private powerLevel = 1;
   private xpTotal = 0;
   private xpIntoLevel = 0;
+  /** Kept for dev-only testHooks.getDisposeDiagnostics(). */
+  private container!: HTMLElement;
   private xpNeed = xpForLevel(1);
   private bounty = STARTING_BOUNTY;
   private islandStartBounty = STARTING_BOUNTY;
@@ -273,8 +275,11 @@ export class Game {
   private comboCount = 0;
   private comboTimer = 0;
   private readonly floatingTexts: FloatingWorldText[] = [];
+  private readonly minimapCampsPool: MinimapCamp[] = [];
   private readonly overheadBarPool: OverheadBarItem[] = [];
+  private readonly overheadBarItemPool: OverheadBarItem[] = [];
   private readonly floatingTextPool: FloatingTextItem[] = [];
+  private readonly floatingTextItemPool: FloatingTextItem[] = [];
 
   // Water hazard (Devil Fruit weakness)
   private waterActive = false;
@@ -315,6 +320,8 @@ export class Game {
   };
 
   constructor(container: HTMLElement) {
+    this.container = container;
+    void this.container;
     this.level = ISLAND_DATA[1];
 
     this.bestScore = loadBestScore();
@@ -529,6 +536,10 @@ export class Game {
     this.arena = null;
     this.particles.dispose();
     disposeObject3D(this.scene);
+    this.scene.traverse((obj) => {
+      const light = obj as THREE.DirectionalLight;
+      if (light.shadow?.map) light.shadow.map.dispose();
+    });
     this.scene.clear();
     this.audio.dispose();
     this.renderer.dispose();
@@ -1550,13 +1561,17 @@ export class Game {
   }
 
   private buildMinimap(objective: { x: number; z: number; label: string } | null): MinimapData {
-    const camps: MinimapCamp[] = (this.level.camps ?? []).map((c) => ({
-      id: c.id,
-      x: c.center.x,
-      z: c.center.z,
-      radius: c.radius,
-      state: getCampMapState(this.enemies, c.id),
-    }));
+    this.minimapCampsPool.length = 0;
+    const camps = this.minimapCampsPool;
+    for (const c of this.level.camps ?? []) {
+      camps.push({
+        id: c.id,
+        x: c.center.x,
+        z: c.center.z,
+        radius: c.radius,
+        state: getCampMapState(this.enemies, c.id),
+      });
+    }
     const dock = this.level.dock?.position ?? { x: this.player.position.x, z: 44 };
     const bossDef = this.level.bossArena;
     const boss = bossDef
@@ -2205,13 +2220,19 @@ export class Game {
         p.x = (this.tmpProj.x * 0.5 + 0.5) * window.innerWidth;
         p.y = (-this.tmpProj.y * 0.5 + 0.5) * window.innerHeight;
         if (this.tmpProj.z <= -1 || this.tmpProj.z >= 1) continue;
-        overheadBars.push({
+        const item = this.overheadBarItemPool.pop() ?? {
           id: e.id,
           x: p.x,
           y: p.y,
           ratio: e.hp / e.maxHp,
           isBoss: isBossKind(e.kind),
-        });
+        };
+        item.id = e.id;
+        item.x = p.x;
+        item.y = p.y;
+        item.ratio = e.hp / e.maxHp;
+        item.isBoss = isBossKind(e.kind);
+        overheadBars.push(item);
       }
     }
 
@@ -2224,7 +2245,7 @@ export class Game {
         this.projectToScreen(f.world, p);
         if (!p.onScreen) return;
         const t = f.age / f.life;
-        floatingTexts.push({
+        const item = this.floatingTextItemPool.pop() ?? {
           id: index,
           text: f.text,
           color: f.color,
@@ -2232,7 +2253,15 @@ export class Game {
           y: p.y,
           opacity: Math.max(0, 1 - t * t),
           scale: 1.25 - t * 0.3 + Math.sin(f.age * 20) * 0.07 * (1 - t),
-        });
+        };
+        item.id = index;
+        item.text = f.text;
+        item.color = f.color;
+        item.x = p.x;
+        item.y = p.y;
+        item.opacity = Math.max(0, 1 - t * t);
+        item.scale = 1.25 - t * 0.3 + Math.sin(f.age * 20) * 0.07 * (1 - t);
+        floatingTexts.push(item);
       });
     }
 
@@ -2334,6 +2363,13 @@ export class Game {
         waterMax: this.waterMax,
       }),
     );
+
+    // Return pooled HUD item objects to their pools for reuse next frame.
+    for (const item of this.overheadBarPool) this.overheadBarItemPool.push(item);
+    this.overheadBarPool.length = 0;
+    for (const item of this.floatingTextPool) this.floatingTextItemPool.push(item);
+    this.floatingTextPool.length = 0;
+    this.minimapCampsPool.length = 0;
 
     if (this.debugOverlay.enabled) {
       const lockoutParts: string[] = [];

@@ -397,9 +397,44 @@ Scope: audit of changes made by other agents (flat repo layout, HUD CSS, instanc
 ## Verification
 
 - `npm run typecheck` — PASS
-- `npm run build` — PASS (`dist/index.html` 0.86 kB, `index-BAWd0jQ6.css` 41.71 kB, `index-uOTDJT5C.js` 284.24 kB, `three-C2GRWqQx.js` 496.83 kB)
+- `npm run build` — PASS (`dist/index.html` 0.86 kB, `index-BAWd0jQ6.css` 41.71 kB, `index-CXO_uDLw.js` 286.26 kB, `three-CaWbGu_A.js` 496.85 kB)
 - `npm run test:smoke` — PASS (0 console errors; title, settings, voyage, Islands 1-6, touch layout, Armament toggle)
 - `npm run test:play -- --only=16` — PASS (save migration, corrupt save, blocked storage)
 - `npm run test:play -- --only=19` — PASS (1280x720, 390x844, 844x390; no overlaps or out-of-view HUD/touch elements; corner clamps)
 - `dist/` and `freebuff-sites-build/assets/` are byte-identical (`diff -r` clean); `freebuff-sites-build/manifest.json` and `worker.js` restored and valid JSON/JS.
 - Full 21-scenario play test was NOT re-run after v5.
+
+---
+
+# Luffy 3D — v6 Audit Hardening (2026-12-24)
+
+Scope: hardening pass over combat edge cases, save import, memory allocations, and disposal; follows the v5 audit. All code changes are in project root `src/`.
+
+## Findings and fixes
+
+| # | Area | Finding | Fix |
+|---|---|---|---|
+| 1 | Bug | `Enemy.receiveHit()` could apply haki, hit-stop, and feedback on 0/NaN damage (armor multiplied down to 0) | Early return `{ applied: false, ..., sneak: false }` for non-finite or `<= 0` damage; `HitResult.sneak` always set explicitly |
+| 2 | Bug | `CombatSystem` computed sneak from `enemy.state === 'IDLE' \|\| 'RETURN'`, so hitting a returning enemy counted as a sneak attack; single source of truth is `res.sneak` (IDLE only) | Removed local `wasIdle`; both melee and projectile paths use `res.sneak ?? false` |
+| 3 | Bug | `Player.takeDamage()` did not guard non-finite/negative incoming damage | Clamp to 0 before applying |
+| 4 | Bug | `Player.updateGatling()` reset `gatlingTickTimer = 0` on tick, losing excess ticks on a large `dt` | `while (gatlingTickTimer >= tick)` drains remainder |
+| 5 | Bug | `CombatSystem` hit-stop could be non-finite; reflected projectiles with ~zero velocity normalized to a zero vector | Guard `hitStop` with `Number.isFinite`; fallback direction `(0, 0, -1)` |
+| 6 | Bug | `Collision.clampToArena()` could produce a negative clamp bound when radius > arena | `Math.max(0, arenaRadius - radius - 0.65)` |
+| 7 | Bug | `SaveStore.importSave()` accepted saves without a numeric `version` and rejected legacy saves that had `totalKos` but no `xpTotal` | Require numeric `version <= SAVE_VERSION`; accept finite `xpTotal` or `totalKos` |
+| 8 | Bug | Conqueror's Burst 2.6 s STAGGER was shortened to `staggerDuration` (~0.3 s) when the old stun hold was removed | Hold STAGGER only while `stunTimer > 0`; shield-break staggers (`stunTimer = 0`) still use `staggerDuration` |
+| 9 | Hygiene | `Game.container` field was reintroduced with `void this.container` and no comment, looking like dead code | Kept (dev-only `testHooks.getDisposeDiagnostics()` reads `g.container.classList`) and documented with a comment; removing it broke play scenario 20 |
+| 10 | Hygiene | `Player.lerpAngle` duplicated `Enemy.lerpAngle`; `ShipModel` had dead `void speedFactor`; `OceanSurface.dispose()` double-disposed foam geometry/material already owned by `group` | Import shared helper, remove void-suppression, rely on `disposeObject3D(this.group)` |
+| 11 | Disposal | `BossFactory.spawn()` left a prior `activeBoss.root` undisposed if replaced directly | Detach and `disposeObject3D()` previous active boss root |
+| 12 | Optimization | HUD allocated overhead-bar and floating-text DTO objects every frame | Two reusable item pools in `Game.render()` (`overheadBarItemPool`, `floatingTextItemPool`) |
+| 13 | Optimization | `ParticleSystem` allocated `Particle` objects, `Vector3`s, and `Color`s per burst | `particlePool` reuses particle objects and their vectors; `clearActive()` returns to pool; `dispose()` clears pool |
+| 14 | Optimization | `InputManager` allocated a pointer object per pointer event and a delta object per `consumeMouseDelta()` | Mutate existing pointer objects in place; reuse `mouseDeltaOut` |
+| 15 | Optimization | `OceanSurface` recomputed vertex normals every frame on high quality | Every 2nd frame on medium/high, never on low |
+
+## Verification
+
+- `npm run build` (includes `tsc --noEmit`) — PASS (`dist/index.html` 0.86 kB, `index-BAWd0jQ6.css` 41.71 kB, `index-Dhto56nP.js` 287.40 kB, `three-CaWbGu_A.js` 496.85 kB)
+- `npm run test:smoke` — PASS (0 console errors; title, settings, voyage, Islands 1–6, touch layout, Armament toggle)
+- `npm run test:play` — **21/21 PASS**, 0 console errors, 51 screenshots (`test-artifacts/results.json`)
+- `dist/` and `freebuff-sites-build/assets/` are byte-identical (SHA-256 checked for all 4 files).
+- Live site still serves v5 (`index-CXO_uDLw.js`); publishing v6 from `freebuff-sites-build` is a manual Freebuff Sites step (no deploy CLI in repo).
+- No commit/push was made; v6 changes remain in the working tree.
