@@ -7,3 +7,8 @@ test-artifacts/
 # Generated hosting assets (do not hand-edit; rebuild from src/)
 freebuff-sites-build/
 /freebuff-sites-build/
+
+# separate repos
+cheat-api/
+cheat-site/
+multiplayer-api/
