@@ -1,5 +1,5 @@
 export type NetMsg =
-  | { type: 'welcome'; id: string; host: boolean }
+  | { type: 'welcome'; id: string; host: boolean; mode?: string }
   | { type: 'player-joined'; id: string }
   | { type: 'player-left'; id: string }
   | { type: 'player-name'; id: string; name: string }
@@ -16,8 +16,8 @@ export class NetworkClient {
   onOpen: () => void = () => {};
   onClose: () => void = () => {};
 
-  connect(roomCode: string) {
-    const url = `wss://luffy-multiplayer.enispolat64.workers.dev?room=${roomCode}`;
+  connect(roomCode: string, mode = 'coop') {
+    const url = `wss://luffy-multiplayer.enispolat64.workers.dev?room=${roomCode}&mode=${mode}`;
     this.ws = new WebSocket(url);
     this.ws.onopen = () => this.onOpen();
     this.ws.onclose = () => this.onClose();

@@ -203,6 +203,7 @@ export class Game {
   private readonly net: NetworkClient;
   private readonly remotePlayers = new Map<string, RemotePlayer>();
   private multiplayerActive = false;
+  private pvpMode = false;
   private readonly hud: HUD;
   private readonly touch: TouchControls;
   private readonly loop: GameLoop;
@@ -695,7 +696,7 @@ export class Game {
     this.showToast(result.message, 1.5);
   }
 
-  private async openMultiplayer(code: string): Promise<void> {
+  private async openMultiplayer(code: string, mode = 'coop'): Promise<void> {
     let roomCode = code.trim().toUpperCase();
     if (!roomCode) {
       try {
@@ -718,6 +719,14 @@ export class Game {
       if (m.type === 'welcome') {
         this.multiplayerActive = true;
         this.net.isHost = m.host;
+        this.pvpMode = m.mode === 'pvp';
+        if (this.pvpMode) {
+          // PvP: fresh arena with no enemies.
+          this.arena = buildArena(this.scene, this.level, this.qualityEffective);
+          this.activeObstacles = this.level.obstacles;
+          this.clearEnemies();
+          this.showToast('PvP ARENA — FIGHT!', 2.0);
+        }
       }
       if (m.type === 'state' && m.from !== this.net.id) {
         let rp = this.remotePlayers.get(m.from);
@@ -725,7 +734,7 @@ export class Game {
         rp.applyState(m.x, m.y, m.z, m.rot, m.hp);
       }
     };
-    this.net.connect(roomCode);
+    this.net.connect(roomCode, mode);
     this.showToast(`JOINING ROOM ${roomCode}...`, 1.5);
   }
 
@@ -1032,6 +1041,12 @@ export class Game {
   }
 
   private enterDefeat(): void {
+    if (this.pvpMode) {
+      this.player.reset(this.level.playerSpawn);
+      this.player.applyPowerLevel(this.powerLevel);
+      this.showToast('RESPAWN', 1.0);
+      return;
+    }
     this.screen = 'DEFEAT';
     this.releaseGate();
     this.audio.setMusicFast(false);

@@ -86,7 +86,7 @@ export interface HudCallbacks {
   onStartRematch: (island: IslandId, rush: boolean) => void;
   onOpenWanted: () => void;
   onSubmitCode: (code: string) => void;
-  onOpenMultiplayer: (code: string) => void;
+  onOpenMultiplayer: (code: string, mode: string) => void;
 }
 
 export interface HudSnapshot {
@@ -429,8 +429,10 @@ export class HUD {
     mpBtn.textContent = 'MP';
     mpBtn.style.cssText = 'position:fixed;bottom:12px;right:70px;z-index:30;padding:6px 10px;font-size:12px;cursor:pointer;';
     mpBtn.addEventListener('click', () => {
-      const code = window.prompt('Enter room code (or leave blank to create):');
-      cb.onOpenMultiplayer(code || '');
+      const code = window.prompt('Enter room code (or blank to create):');
+      if (!code) return;
+      const mode = window.prompt('Mode: coop or pvp') || 'coop';
+      cb.onOpenMultiplayer(code.trim().toUpperCase() || '', mode.trim().toLowerCase());
     });
     container.appendChild(mpBtn);
 
